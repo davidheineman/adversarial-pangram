@@ -46,10 +46,11 @@ uv run python src/live_report.py results/inkling-repro --prompts 128
 
 All code written by AI.
 
-- https://huggingface.co/pangram/editlens_Llama-3.2-3B
-- https://huggingface.co/pangram/editlens_roberta-large
-- https://huggingface.co/datasets/tatsu-lab/alpaca
-
+- Models
+  - https://huggingface.co/pangram/editlens_Llama-3.2-3B
+  - https://huggingface.co/pangram/editlens_roberta-large
+  - https://huggingface.co/datasets/tatsu-lab/alpaca
+  - https://huggingface.co/thinkingmachines/Inkling-2-Mini
 - OpenPangram - https://arxiv.org/abs/2510.03154
     - https://www.pangram.com/blog/introducing-open-pangram
     - https://github.com/pangramlabs/EditLens
@@ -68,6 +69,12 @@ Does it scale? Check out my extrapolation:
 
 <p align="center">
   <img src=".assets/results-inkling-extrapolate-2.png" width="500" align="middle" alt="">
+</p>
+
+Jokes aside, I did run this for a few more steps and it worked pretty well:
+
+<p align="center">
+  <img src=".assets/results-inkling-extrapolate-observed.png" width="300" align="middle" alt="">
 </p>
 
 ### examples
