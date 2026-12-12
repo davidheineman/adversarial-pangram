@@ -15,6 +15,7 @@ On 10 Alpaca prompts, we can drop the average OpenPangram score from 0.87 to 0.5
 
 - Use these generations as DPO pairs?
 - Reverse-engineeer rubrics to write-out what the Pangram classifier is thinking? Like [OpenAI's Argo](https://openai.com/safety-alignment/argo/)?
+- Throw autoresearch at this, see what happens
 - Better adversarial attacks?
     - More clever methods than QUEST?
     - What if I have access to model weights?
