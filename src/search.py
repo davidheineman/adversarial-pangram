@@ -12,11 +12,17 @@ def read_log(path):
         return [json.loads(line) for line in log if line.strip()]
 
 
+def validate_resume(path, saved, requested):
+    target = saved["max_scans"]
+    if requested["max_scans"] < target or {**requested, "max_scans": target} != saved:
+        raise ValueError(f"{path}: resume may only increase the score target; use a new output directory for other changes")
+
+
 def search(path, config, generate, classify, length, *, max_attempts, enforce_length=True):
     """Continue a run from its scored and skipped trials, returning scored entries."""
     entries = read_log(path)
-    if entries and entries[0] != config:
-        raise ValueError(f"{path}: run config changed; use a new output directory")
+    if entries:
+        validate_resume(path, entries[0], config)
     scored = [entry for entry in entries if entry["event"] == "scored"]
     accepted = [entry for entry in scored if entry["accepted"]]
     best = accepted[-1] if accepted else None

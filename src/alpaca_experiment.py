@@ -15,7 +15,7 @@ from urllib.parse import urlencode
 
 from editlens import MODEL as CLASSIFIER, REVISION, EditLens
 from generation import FAST_LENGTH, OpenRouter, RequestError, Tinker, TinkerPrefill, request
-from search import read_log, search
+from search import read_log, search, validate_resume
 
 ROOT = Path(__file__).resolve().parent.parent
 PROMPTS = ROOT / "data" / "alpaca-prompts.json"
@@ -93,8 +93,8 @@ def run_batch(directory, prompts, scans, seed, key, backend, extra_attempts, sys
             config["completion_tokens"] = completion_tokens
             config["generation_mode"] = "native-continuation-capped"
         entries = read_log(path)
-        if entries and entries[0] != config:
-            raise ValueError(f"{path}: existing experiment uses a different configuration")
+        if entries:
+            validate_resume(path, entries[0], config)
         return path, config, sum(e["event"] == "scored" for e in entries)
 
     jobs = [job(prompt) for prompt in prompts]

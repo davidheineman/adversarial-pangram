@@ -22,11 +22,7 @@ def snapshot(path):
             if line.endswith(b"\n") and line.strip()]
 
 
-def curve_snapshot(runs, usage, final):
-    ordered = sorted(runs, key=lambda run: (-len(run[1]), run[0]["row"]))
-    cohort = ordered if final and len({len(scored) for _, scored in ordered}) == 1 else (
-        ordered[:max(1, (4 * len(ordered) + 4) // 5)]
-    )
+def curve_snapshot(cohort, usage):
     depth = min(len(scored) for _, scored in cohort)
     times = [entry["at"] for entry in usage]
     spend = [0, *accumulate((entry["prompt_tokens"] * .15 + entry["completion_tokens"] * .50)
@@ -111,7 +107,7 @@ def replay_gif(scored, output, tokenizer):
     frames[0].save(output, save_all=True, append_images=frames[1:], duration=durations, loop=0)
 
 
-def refresh(directory, tokenizer, previous, final):
+def refresh(directory, tokenizer, previous, expected):
     raw = directory / "outputs"
     runs = []
     for path in raw.glob("row-*.jsonl"):
@@ -119,11 +115,11 @@ def refresh(directory, tokenizer, previous, final):
         scored = [entry for entry in entries if entry["event"] == "scored"]
         if scored:
             runs.append((entries[0]["prompt"], scored))
-    if not runs:
+    if not runs or (expected is not None and len(runs) < expected):
         return previous
     usage_path = raw / "usage.jsonl"
     usage = sorted(snapshot(usage_path), key=lambda entry: entry["at"]) if usage_path.exists() else []
-    cohort, costs = curve_snapshot(runs, usage, final)
+    cohort, costs = curve_snapshot(runs, usage)
     chosen, scored = max(runs, key=lambda run: (len(run[1]), -run[0]["row"]))
     replay_version = chosen["row"], len(scored)
     with TemporaryDirectory(dir=directory) as temporary:
@@ -150,13 +146,14 @@ def main():
 
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("directory", type=Path)
+    parser.add_argument("--prompts", type=int, help="wait for this many baselines before rendering")
     parser.add_argument("--interval", type=float, default=25)
     args = parser.parse_args()
     tokenizer = AutoTokenizer.from_pretrained(MODEL, revision=REVISION)
     previous = None
     while True:
         active = running(args.directory / ".batch.lock")
-        previous = refresh(args.directory, tokenizer, previous, final=not active)
+        previous = refresh(args.directory, tokenizer, previous, expected=args.prompts)
         if not active:
             return
         time.sleep(args.interval)

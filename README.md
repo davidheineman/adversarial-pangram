@@ -48,3 +48,11 @@ All code written by AI.
     - https://github.com/pangramlabs/EditLens
 - Pangram tech report - https://arxiv.org/abs/2607.27183
 - QUEST - https://arxiv.org/abs/2406.00049
+
+### appendix
+
+I also added results with Inkling 2 Mini using the Tinker API (roughly $0.67 and 5min for a 128 prompts with 50 rounds of rewrites)
+
+<p align="center">
+  <img src=".assets/results-inkling.png" width="300" align="middle" alt="">
+</p>
