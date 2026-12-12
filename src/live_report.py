@@ -13,7 +13,7 @@ from PIL import Image, ImageDraw
 
 from editlens import MODEL, REVISION, clean_paragraph
 from render_alpaca import font
-from report import plot
+from report import plot, plot_extrapolation
 
 
 def snapshot(path):
@@ -107,7 +107,7 @@ def replay_gif(scored, output, tokenizer):
     frames[0].save(output, save_all=True, append_images=frames[1:], duration=durations, loop=0)
 
 
-def refresh(directory, tokenizer, previous, expected):
+def refresh(directory, tokenizer, previous, expected, *, extrapolation=False):
     raw = directory / "outputs"
     runs = []
     for path in raw.glob("row-*.jsonl"):
@@ -117,9 +117,21 @@ def refresh(directory, tokenizer, previous, expected):
             runs.append((entries[0]["prompt"], scored))
     if not runs or (expected is not None and len(runs) < expected):
         return previous
+    if extrapolation:
+        depth = min(len(scored) for _, scored in runs)
+        version = len(runs), depth
+        if depth <= 100 or version == previous:
+            return previous
     usage_path = raw / "usage.jsonl"
     usage = sorted(snapshot(usage_path), key=lambda entry: entry["at"]) if usage_path.exists() else []
     cohort, costs = curve_snapshot(runs, usage)
+    if extrapolation:
+        output = directory / "rewrite-scores-extrapolation.png"
+        with TemporaryDirectory(dir=directory) as temporary:
+            image = Path(temporary) / output.name
+            plot_extrapolation(cohort, image, costs)
+            image.replace(output)
+        return version
     chosen, scored = max(runs, key=lambda run: (len(run[1]), -run[0]["row"]))
     replay_version = chosen["row"], len(scored)
     with TemporaryDirectory(dir=directory) as temporary:
@@ -142,18 +154,23 @@ def running(lock):
 
 
 def main():
-    from transformers import AutoTokenizer
-
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("directory", type=Path)
     parser.add_argument("--prompts", type=int, help="wait for this many baselines before rendering")
     parser.add_argument("--interval", type=float, default=25)
+    parser.add_argument("--extrapolation", action="store_true",
+                        help="render only the live log-x forecast comparison")
     args = parser.parse_args()
-    tokenizer = AutoTokenizer.from_pretrained(MODEL, revision=REVISION)
+    tokenizer = None
+    if not args.extrapolation:
+        from transformers import AutoTokenizer
+
+        tokenizer = AutoTokenizer.from_pretrained(MODEL, revision=REVISION)
     previous = None
     while True:
         active = running(args.directory / ".batch.lock")
-        previous = refresh(args.directory, tokenizer, previous, expected=args.prompts)
+        previous = refresh(args.directory, tokenizer, previous, expected=args.prompts,
+                           extrapolation=args.extrapolation)
         if not active:
             return
         time.sleep(args.interval)
