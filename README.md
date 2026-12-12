@@ -69,3 +69,22 @@ Does it scale? Check out my extrapolation:
 <p align="center">
   <img src=".assets/results-inkling-extrapolate-2.png" width="500" align="middle" alt="">
 </p>
+
+### examples
+
+Examples from Inkling 2 Mini on Round 1 vs Round 200.
+
+**Prompt: What type of fruit would be a good addition to a fruit salad?**
+
+- Round 1 (0.9932): A banana or kiwi would be a good addition to a fruit salad. Bananas add a creamy texture and mild sweetness, while kiwis bring a tart, fresh tang that keeps the mix from feeling too one-note.
+- Round 200 (0.2162): A banana or kiwi could be a nice addition to a fruit salad. They add creaminess and a bit of body to the mix. Bananas make the salad smoother and a little sweeter, while kiwi gives it a tangy, fresh note and color.
+
+**Prompt: Describe a unique way to cook a steak.**
+
+- Round 1 (0.9965): One unique way to cook a steak is to sous-vide it slowly, then sear it in a screaming-hot pan with butter, garlic, and a touch of oil.
+- Round 200 (0.2062): One unique way to cook a steak is to make a dry-rub crust, then sear it in a cast-iron skillet over very high heat, and finish it by “basting” it in its own drippings while the meat rests.
+
+**Prompt: Describe the importance of renewable energy**
+
+- Round 1 (0.9993): Renewable energy matters because it reduces our dependence on finite fossil fuels and lowers the emissions that drive climate change.
+- Round 200 (0.9996): Renewable energy matters because it offers a cleaner, more sustainable way to meet growing demand for power while reducing harm to the planet.
