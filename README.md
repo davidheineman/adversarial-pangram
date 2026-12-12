@@ -77,6 +77,8 @@ Jokes aside, I did run this for a few more steps and it worked pretty well:
   <img src=".assets/results-inkling-extrapolate-observed.png" width="300" align="middle" alt="">
 </p>
 
+Finally, I threw autoresearch at the problem. See [AUTORESEARCH.md](AUTORESEARCH.md).
+
 ### examples
 
 Examples from Inkling 2 Mini on Round 1 vs Round 200.
