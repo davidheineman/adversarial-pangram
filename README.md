@@ -27,12 +27,19 @@ On 10 Alpaca prompts, we can drop the average OpenPangram score from 0.87 to 0.5
 
 ```sh
 # run on Muse Ember via OpenRouter (needs OPENROUTER_API_KEY, HF_TOKEN)
-uv sync --python 3.13
-uv run python src/experiment.py --run --scans 2
+uv run python src/alpaca_experiment.py \
+  --backend openrouter --rewrites 50 \
+  --output results/muse-repro
+
+uv run python src/render_alpaca.py results/muse-repro --plot-only
 
 # run on Inkling via Tinker (needs TINKER_API_KEY)
-uv run python src/alpaca_experiment.py --backend tinker-prefill --rewrites 3 \
-  --extra-attempts 4 --output results/tinker-prefill-pilot
+uv run python src/alpaca_experiment.py \
+  --backend tinker-prefill --prompts 128 --rewrites 50 --completion-tokens 250 \
+  --system-prompt 'Talk like a human. Answer briefly, within 250 words.' \
+  --output results/inkling-repro
+  
+uv run python src/live_report.py results/inkling-repro --prompts 128
 ```
 
 ### references
