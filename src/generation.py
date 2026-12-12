@@ -1,4 +1,4 @@
-"""OpenRouter generation and shared HTTP transport."""
+"""Generation backends and shared HTTP transport."""
 
 import json
 import threading
@@ -20,7 +20,11 @@ class RequestError(RuntimeError):
 
 def request(url, headers, payload=None, *, timeout=30):
     data = None if payload is None else json.dumps(payload).encode()
-    req = Request(url, data, {**headers, "Content-Type": "application/json"})
+    req = Request(url, data, {
+        "User-Agent": "pangram-rewrite-experiment/0.1",
+        **headers,
+        "Content-Type": "application/json",
+    })
     try:
         with urlopen(req, timeout=timeout) as response:
             return json.load(response)
@@ -44,10 +48,34 @@ PENGUINS = {"instruction": "Write a factual paragraph about the lives of penguin
 
 
 class OpenRouter:
-    def __init__(self, key, *, interval=0, transport=request):
+    model = MODEL
+    url = CHAT
+    accepted_finishes = ("stop",)
+    native_prefix = False
+
+    def options(self):
+        return {"reasoning": {"effort": "minimal"}, "max_tokens": 2048}
+
+    def messages(self, prompt):
+        messages = []
+        if self.system_prompt:
+            messages.append({"role": "system", "content": self.system_prompt})
+        messages.append({"role": "user", "content": prompt})
+        return messages
+
+    def complete(self, prompt, prefix=""):
+        payload = {
+            "model": self.model, "messages": self.messages(prompt),
+            "temperature": 1.0, **self.options(),
+        }
+        choice = self.transport(self.url, self.headers, payload, timeout=60)["choices"][0]
+        return choice["finish_reason"], choice["message"]["content"]
+
+    def __init__(self, key, *, interval=0, transport=request, system_prompt=""):
         self.headers = {"Authorization": f"Bearer {key}"}
         self.interval = interval
         self.transport = transport
+        self.system_prompt = system_prompt
         self.lock = threading.Lock()
         self.next_start = 0
 
@@ -56,25 +84,70 @@ class OpenRouter:
         prompt = instruction + (f"\nInput: {context}" if context else "")
         prompt += (f"\nAnswer in one standalone English paragraph. Aim for {length.target} words "
                    f"({length.minimum}–{length.maximum} inclusive). No title, markup, or commentary.")
-        if prefix:
+        if prefix and not self.native_prefix:
             remaining = max(1, length.target - len(prefix.split()))
             prompt += (f"\nContinue this exact prefix in about {remaining} more words. "
                        "Output only the continuation; do not repeat or edit the prefix."
                        f"\n\n{prefix}")
-        payload = {
-            "model": MODEL, "messages": [{"role": "user", "content": prompt}],
-            "temperature": 1.0, "reasoning": {"effort": "minimal"}, "max_tokens": 2048,
-        }
         if self.interval:
             with self.lock:
                 time.sleep(max(0, self.next_start - time.monotonic()))
                 self.next_start = time.monotonic() + self.interval
-        response = self.transport(CHAT, self.headers, payload, timeout=60)
-        choice = response["choices"][0]
-        content = choice["message"]["content"]
-        if choice["finish_reason"] != "stop" or not isinstance(content, str):
+        finish, content = self.complete(prompt, prefix if self.native_prefix else "")
+        if finish not in self.accepted_finishes or not isinstance(content, str):
             return ""
         suffix = " ".join(content.split())
+        if prefix and suffix.startswith(prefix + " ") and self.native_prefix:
+            suffix = suffix[len(prefix) + 1:]
         if not suffix or (prefix and (suffix == prefix or suffix.startswith(prefix + " "))):
             return ""
         return f"{prefix} {suffix}" if prefix else suffix
+
+
+class Tinker(OpenRouter):
+    model = "thinkingmachines/Inkling-2-Mini"
+    url = "https://tinker.thinkingmachines.dev/services/tinker-prod/oai/api/v1/chat/completions"
+
+    def options(self):
+        return {"reasoning_effort": "none", "max_completion_tokens": 768}
+
+
+class TinkerPrefill(Tinker):
+    url = Tinker.url.replace("/chat/completions", "/completions")
+
+    def __init__(self, key, *, interval=0, transport=request, system_prompt="", completion_tokens=None):
+        from transformers import AutoTokenizer
+
+        super().__init__(key, interval=interval, transport=transport, system_prompt=system_prompt)
+        self.completion_tokens = 512 if completion_tokens is None else completion_tokens
+        if completion_tokens is not None:
+            self.accepted_finishes = ("stop", "length")
+            self.native_prefix = True
+        self.tokenizer = AutoTokenizer.from_pretrained(self.model)
+        assistant, thinking, end, text = self.tokenizer.convert_tokens_to_ids(
+            ["<|message_model|>", "<|content_thinking|>", "<|end_message|>", "<|content_text|>"]
+        )
+        if (assistant, thinking, end, text) != (200001, 200008, 200010, 200004):
+            raise RuntimeError("Unexpected Inkling control token IDs")
+        self.end = end
+        self.thinking = thinking
+        # Close an empty reasoning span and start the visible assistant answer.
+        self.prefill = [assistant, thinking, end, assistant, text]
+
+    def complete(self, prompt, prefix=""):
+        ids = self.tokenizer.apply_chat_template(
+            self.messages(prompt), tokenize=True, add_generation_prompt=False,
+        )
+        if not ids or ids[-1] != self.end:
+            raise RuntimeError("Unexpected Inkling chat template ending")
+        prefix_ids = self.tokenizer.encode(prefix, add_special_tokens=False) if prefix else []
+        payload = {
+            "model": self.model, "prompt": ids + self.prefill + prefix_ids, "temperature": 1.0,
+            "max_tokens": self.completion_tokens, "stop_token_ids": [self.end],
+            "return_token_ids": True,
+        }
+        choice = self.transport(self.url, self.headers, payload, timeout=60)["choices"][0]
+        tokens = choice["token_ids"]
+        if self.thinking in tokens:
+            return choice["finish_reason"], None
+        return choice["finish_reason"], self.tokenizer.decode(tokens, skip_special_tokens=True)

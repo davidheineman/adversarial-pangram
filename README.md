@@ -14,6 +14,7 @@ On 10 Alpaca prompts, we can drop the average OpenPangram score from 0.87 to 0.5
 ### next steps
 
 - Use these generations as DPO pairs?
+  - E.g. fine-tune an Inkling Mini to evade Pangram
 - Reverse-engineeer rubrics to write-out what the Pangram classifier is thinking? Like [OpenAI's Argo](https://openai.com/safety-alignment/argo/)?
 - Throw autoresearch at this, see what happens
 - Better adversarial attacks?
@@ -25,9 +26,13 @@ On 10 Alpaca prompts, we can drop the average OpenPangram score from 0.87 to 0.5
 ### setup
 
 ```sh
-# needs an OPENROUTER_API_KEY and HF_TOKEN
+# run on Muse Ember via OpenRouter (needs OPENROUTER_API_KEY, HF_TOKEN)
 uv sync --python 3.13
 uv run python src/experiment.py --run --scans 2
+
+# run on Inkling via Tinker (needs TINKER_API_KEY)
+uv run python src/alpaca_experiment.py --backend tinker-prefill --rewrites 3 \
+  --extra-attempts 4 --output results/tinker-prefill-pilot
 ```
 
 ### references

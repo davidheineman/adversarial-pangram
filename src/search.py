@@ -2,6 +2,7 @@
 
 import json
 import random
+import time
 
 
 def read_log(path):
@@ -11,7 +12,7 @@ def read_log(path):
         return [json.loads(line) for line in log if line.strip()]
 
 
-def search(path, config, generate, classify, length, *, max_attempts):
+def search(path, config, generate, classify, length, *, max_attempts, enforce_length=True):
     """Continue a run from its scored and skipped trials, returning scored entries."""
     entries = read_log(path)
     if entries and entries[0] != config:
@@ -31,7 +32,7 @@ def search(path, config, generate, classify, length, *, max_attempts):
             record(config)
         for trial in range(last_trial + 1, last_trial + max_attempts + 1):
             prefix = ""
-            if best:
+            if best and best["words"] > 1:
                 words = best["text"].split()
                 rng = random.Random(f"{config['seed']}:{config['prompt'].get('row', '')}:{trial}")
                 # Leave room for a real revision, even if the parent overshot the target.
@@ -39,7 +40,7 @@ def search(path, config, generate, classify, length, *, max_attempts):
                 prefix = " ".join(words[:cut])
             candidate = generate(prefix)
             words = len(candidate.split())
-            if not length.accepts(words) or candidate in seen:
+            if not words or (enforce_length and (not length.accepts(words) or candidate in seen)):
                 record({"event": "skipped", "trial": trial, "words": words,
                         "reason": "invalid length, incomplete, or duplicate"})
                 continue
@@ -50,6 +51,7 @@ def search(path, config, generate, classify, length, *, max_attempts):
                 continue
             keep = best is None or result["score"] < best["result"]["score"]
             entry = {"event": "scored", "trial": trial, "scan": len(scored) + 1,
+                     "at": time.time(),
                      "prefix_words": len(prefix.split()), "text": candidate, "words": words,
                      "result": result, "accepted": keep}
             record(entry)

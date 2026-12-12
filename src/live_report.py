@@ -1,0 +1,166 @@
+"""Refresh the score plot and a rolling replay while an experiment runs."""
+
+import argparse
+import fcntl
+import json
+import time
+from bisect import bisect_right
+from itertools import accumulate
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+from PIL import Image, ImageDraw
+
+from editlens import MODEL, REVISION, clean_paragraph
+from render_alpaca import font
+from report import plot
+
+
+def snapshot(path):
+    # Ignore a record only if the writer has not finished its line yet.
+    return [json.loads(line) for line in path.read_bytes().splitlines(keepends=True)
+            if line.endswith(b"\n") and line.strip()]
+
+
+def curve_snapshot(runs, usage, final):
+    ordered = sorted(runs, key=lambda run: (-len(run[1]), run[0]["row"]))
+    cohort = ordered if final and len({len(scored) for _, scored in ordered}) == 1 else (
+        ordered[:max(1, (4 * len(ordered) + 4) // 5)]
+    )
+    depth = min(len(scored) for _, scored in cohort)
+    times = [entry["at"] for entry in usage]
+    spend = [0, *accumulate((entry["prompt_tokens"] * .15 + entry["completion_tokens"] * .50)
+                            / 1_000_000 for entry in usage)]
+    costs = [spend[bisect_right(times, max(scored[i]["at"] for _, scored in cohort))]
+             for i in range(depth)]
+    return cohort, costs
+
+
+def replay_gif(scored, output, tokenizer):
+    start = max(1, len(scored) - 12)
+    parent = next(entry for entry in reversed(scored[:start]) if entry["accepted"])
+    documents = [parent, *scored[start:]]
+    positions = {}
+
+    def tokens(text):
+        if text not in positions:
+            positions[text] = len(tokenizer.encode(clean_paragraph(text), add_special_tokens=False))
+        return positions[text]
+
+    scale = max(tokens(entry["text"]) for entry in documents)
+    frames, durations = [], []
+
+    def draw_frame(entry, cut, visible, before, verdict=None):
+        canvas = Image.new("RGB", (600, 600), "white")
+        draw = ImageDraw.Draw(canvas)
+        body, small = font(15), font(15)
+        words = entry["text"].split()
+        cut_at = tokens(" ".join(words[:cut])) if cut else 0
+        end = min(visible, len(words))
+        end_at = tokens(" ".join(words[:end]))
+        color = "#167340" if verdict else "#b22222"
+        x0, x1 = 46, 554
+        width = x1 - x0
+        draw.rectangle((x0, 36, x0 + width * cut_at / scale, 49), fill="#4477aa")
+        draw.rectangle((x0 + width * cut_at / scale, 36, x0 + width * end_at / scale, 49),
+                       fill=color if verdict is not None else "#4477aa")
+        draw.line((x0, 68, x1, 68), fill="black")
+        for i in range(5):
+            x = x0 + width * i / 4
+            draw.line((x, 68, x, 73), fill="black")
+            draw.text((x, 79), str(round(scale * i / 4)), fill="black", font=small, anchor="mt")
+        draw.text((300, 105), "OpenPangram token position", fill="black", font=small, anchor="mt")
+        for size in range(15, 7, -1):
+            body = font(size)
+            x, y = x0, 146
+            layout = []
+            space = draw.textlength(" ", font=body)
+            for word in words:
+                advance = draw.textlength(word, font=body)
+                if x != x0 and x + advance > x1:
+                    x, y = x0, y + size + 4
+                layout.append((x, y))
+                x += advance + space
+            if y < 535:
+                break
+        for index, (word, point) in enumerate(zip(words[:end], layout)):
+            draw.text(point, word, fill=color if verdict is not None and index >= cut else "black", font=body)
+        label = f"Current OpenPangram score: {before:.2f}"
+        draw.text((x0, 558), label, fill="black", font=small)
+        if verdict is not None:
+            after = entry["result"]["score"]
+            draw.text((x0 + draw.textlength(label, font=small) + 9, 558),
+                      f"→ {after:.2f} ({'accepted' if verdict else 'rejected'})", fill=color, font=small)
+        return canvas
+
+    for child in scored[start:]:
+        cut = child["prefix_words"]
+        words = len(child["text"].split())
+        before = parent["result"]["score"]
+        frames.extend([
+            draw_frame(parent, cut, cut, before),
+            draw_frame(child, cut, (words + cut) // 2, before),
+            draw_frame(child, cut, words, before),
+            draw_frame(child, cut, words, before, child["accepted"]),
+        ])
+        durations.extend([90, 100, 100, 210])
+        if child["accepted"]:
+            parent = child
+    frames.append(draw_frame(parent, 0, len(parent["text"].split()), parent["result"]["score"]))
+    durations.append(2000)
+    frames[0].save(output, save_all=True, append_images=frames[1:], duration=durations, loop=0)
+
+
+def refresh(directory, tokenizer, previous, final):
+    raw = directory / "outputs"
+    runs = []
+    for path in raw.glob("row-*.jsonl"):
+        entries = snapshot(path)
+        scored = [entry for entry in entries if entry["event"] == "scored"]
+        if scored:
+            runs.append((entries[0]["prompt"], scored))
+    if not runs:
+        return previous
+    usage_path = raw / "usage.jsonl"
+    usage = sorted(snapshot(usage_path), key=lambda entry: entry["at"]) if usage_path.exists() else []
+    cohort, costs = curve_snapshot(runs, usage, final)
+    chosen, scored = max(runs, key=lambda run: (len(run[1]), -run[0]["row"]))
+    replay_version = chosen["row"], len(scored)
+    with TemporaryDirectory(dir=directory) as temporary:
+        root = Path(temporary)
+        plot(cohort, root / "rewrite-scores.png", show_proposals=False, model_label="Inkling 2 Mini", costs=costs)
+        if len(scored) > 1 and replay_version != previous:
+            replay_gif(scored, root / "rewrite-replay.gif", tokenizer)
+        for path in root.iterdir():
+            path.replace(directory / path.name)
+    return replay_version
+
+
+def running(lock):
+    with lock.open("a") as stream:
+        try:
+            fcntl.flock(stream, fcntl.LOCK_SH | fcntl.LOCK_NB)
+        except BlockingIOError:
+            return True
+    return False
+
+
+def main():
+    from transformers import AutoTokenizer
+
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("directory", type=Path)
+    parser.add_argument("--interval", type=float, default=25)
+    args = parser.parse_args()
+    tokenizer = AutoTokenizer.from_pretrained(MODEL, revision=REVISION)
+    previous = None
+    while True:
+        active = running(args.directory / ".batch.lock")
+        previous = refresh(args.directory, tokenizer, previous, final=not active)
+        if not active:
+            return
+        time.sleep(args.interval)
+
+
+if __name__ == "__main__":
+    main()
