@@ -38,7 +38,7 @@ uv run python src/alpaca_experiment.py \
   --backend tinker-prefill --prompts 128 --rewrites 50 --completion-tokens 250 \
   --system-prompt 'Talk like a human. Answer briefly, within 250 words.' \
   --output results/inkling-repro
-  
+
 uv run python src/live_report.py results/inkling-repro --prompts 128
 ```
 
@@ -62,4 +62,10 @@ I also added results with Inkling 2 Mini using the Tinker API (roughly $0.67 and
 
 <p align="center">
   <img src=".assets/results-inkling.png" width="300" align="middle" alt="">
+</p>
+
+Does it scale? Check out my extrapolation:
+
+<p align="center">
+  <img src=".assets/results-inkling-extrapolate-2.png" width="300" align="middle" alt="">
 </p>
