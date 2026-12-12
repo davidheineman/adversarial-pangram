@@ -67,5 +67,5 @@ I also added results with Inkling 2 Mini using the Tinker API (roughly $0.67 and
 Does it scale? Check out my extrapolation:
 
 <p align="center">
-  <img src=".assets/results-inkling-extrapolate-2.png" width="300" align="middle" alt="">
+  <img src=".assets/results-inkling-extrapolate-2.png" width="500" align="middle" alt="">
 </p>
