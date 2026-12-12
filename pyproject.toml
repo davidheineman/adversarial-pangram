@@ -1,0 +1,15 @@
+[project]
+name = "pangram-rewrite-experiment"
+version = "0.1.0"
+requires-python = ">=3.11"
+dependencies = [
+    "torch>=2.6,<3",
+    "transformers>=4.51,<5",
+    "safetensors",
+    "emoji>=2,<3",
+    "matplotlib>=3.9,<4",
+    "Pillow>=11,<13",
+]
+
+[tool.uv]
+package = false

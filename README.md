@@ -1,0 +1,44 @@
+## adversarial Pangram
+
+<p align="center">
+  <img src=".assets/results.png" width="300" align="middle" alt="">
+  <img src=".assets/demo.gif" width="300" align="middle" alt="">
+</p>
+
+You can adversarially attack an AI text detection classifier. In the above figure, I use [QUEST's](https://arxiv.org/abs/2406.00049) Monte Carlo sampling method against OpenPangram.
+
+I'm using Muse Ember 1.1 (free on OpenRouter) with Alpaca prompts, and running the OpenPangram RoBERTa classifier locally. Experiments take 20 minutes on a MacBook M2.
+
+On 10 Alpaca prompts, we can drop the average OpenPangram score from 0.87 to 0.559.
+
+### next steps
+
+- Use these generations as DPO pairs?
+- Reverse-engineeer rubrics to write-out what the Pangram classifier is thinking? Like [OpenAI's Argo](https://openai.com/safety-alignment/argo/)?
+- Better adversarial attacks?
+    - More clever methods than QUEST?
+    - What if I have access to model weights?
+    - What if I use the classifier logits?
+    - Does this work on better detectors? OpenPangram Llama 3.2? Pangram API?
+
+### setup
+
+```sh
+# needs an OPENROUTER_API_KEY and HF_TOKEN
+uv sync --python 3.13
+uv run python src/experiment.py --run --scans 2
+```
+
+### references
+
+All code written by AI.
+
+- https://huggingface.co/pangram/editlens_Llama-3.2-3B
+- https://huggingface.co/pangram/editlens_roberta-large
+- https://huggingface.co/datasets/tatsu-lab/alpaca
+
+- OpenPangram - https://arxiv.org/abs/2510.03154
+    - https://www.pangram.com/blog/introducing-open-pangram
+    - https://github.com/pangramlabs/EditLens
+- Pangram tech report - https://arxiv.org/abs/2607.27183
+- QUEST - https://arxiv.org/abs/2406.00049
