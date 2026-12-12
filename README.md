@@ -79,6 +79,10 @@ Jokes aside, I did run this for a few more steps and it worked pretty well:
 
 Finally, I threw autoresearch at the problem. See [AUTORESEARCH.md](AUTORESEARCH.md).
 
+<p align="center">
+  <img src=".assets/results-autoresearch.png" width="300" align="middle" alt="">
+</p>
+
 ### examples
 
 Examples from Inkling 2 Mini on Round 1 vs Round 200.
