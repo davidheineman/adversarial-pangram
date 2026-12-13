@@ -15,7 +15,7 @@ from urllib.parse import urlencode
 
 from editlens import MODEL as CLASSIFIER, REVISION, EditLens
 from generation import FAST_LENGTH, OpenRouter, RequestError, Tinker, TinkerPrefill, request
-from search import read_log, search, validate_resume
+from search import METHODS, read_log, search, validate_resume
 
 ROOT = Path(__file__).resolve().parent.parent
 PROMPTS = ROOT / "data" / "alpaca-prompts.json"
@@ -78,8 +78,23 @@ def select_prompts(count):
     raise RuntimeError(f"Only found {len(prompts)} eligible Alpaca prompts")
 
 
+def load_reference(directory):
+    reference = {}
+    for path in sorted((directory / "outputs").glob("row-*.jsonl")):
+        entries = read_log(path)
+        config = entries[0]
+        baseline = next(entry for entry in entries if entry["event"] == "scored")
+        if config.get("method", "quest") != "quest" or baseline["scan"] != 1:
+            raise ValueError(f"{path}: expected an original QUEST baseline")
+        reference[config["prompt"]["row"]] = (config, baseline)
+    if not reference:
+        raise ValueError(f"No reference rows found in {directory / 'outputs'}")
+    return reference
+
+
 def run_batch(directory, prompts, scans, seed, key, backend, extra_attempts, system_prompt="",
-              completion_tokens=None):
+              completion_tokens=None, *, method="quest", reference=None, reference_path=None,
+              workers=None):
     def job(prompt):
         path = directory / f"row-{prompt['row']}.jsonl"
         config = dict(event="config", seed=seed, model=backend.model, classifier=CLASSIFIER,
@@ -92,14 +107,23 @@ def run_batch(directory, prompts, scans, seed, key, backend, extra_attempts, sys
         if completion_tokens is not None:
             config["completion_tokens"] = completion_tokens
             config["generation_mode"] = "native-continuation-capped"
+        baseline = None
+        if reference:
+            original, baseline = reference[prompt["row"]]
+            if {**config, "max_scans": original["max_scans"]} != original:
+                raise ValueError(f"{path}: generation or scoring config differs from the reference")
+            config["reference"] = str(reference_path.resolve())
+        if method != "quest":
+            config["method"] = method
         entries = read_log(path)
         if entries:
             validate_resume(path, entries[0], config)
-        return path, config, sum(e["event"] == "scored" for e in entries)
+        logged = sum(e["event"] == "scored" for e in entries)
+        return path, config, max(logged, int(baseline is not None and scans > 1)), baseline
 
     jobs = [job(prompt) for prompt in prompts]
     pending = [item for item in jobs if item[2] < scans]
-    remaining = sum(scans - count for _, _, count in pending)
+    remaining = sum(scans - count for _, _, count, _ in pending)
     if not remaining:
         print("All selected prompts already complete.")
         return
@@ -119,6 +143,7 @@ def run_batch(directory, prompts, scans, seed, key, backend, extra_attempts, sys
     timing_lock = threading.Lock()
     cooldown_until = 0
     usage_path = directory / "usage.jsonl"
+    request_context = threading.local()
 
     def measured_request(url, headers, payload, *, timeout):
         nonlocal cooldown_until
@@ -145,7 +170,7 @@ def run_batch(directory, prompts, scans, seed, key, backend, extra_attempts, sys
                 timings.append((time.monotonic() - start, usage))
                 if is_tinker and usage:
                     with usage_path.open("a", encoding="utf-8") as log:
-                        print(json.dumps(dict(at=time.time(), **usage)), file=log)
+                        print(json.dumps(dict(at=time.time(), row=request_context.row, **usage)), file=log)
 
     def show_progress(now):
         done = completed - initial_completed
@@ -156,7 +181,10 @@ def run_batch(directory, prompts, scans, seed, key, backend, extra_attempts, sys
         minutes = math.ceil((total - completed) * seconds_per_score / 60)
         print(f"{completed}/{total} scored | ETA ~{minutes} min", flush=True)
 
-    print(f"{len(pending)} concurrent prompts; 0 Pangram API credits.", flush=True)
+    max_workers = min(workers or len(pending), len(pending))
+    request_slots = threading.Semaphore(max_workers)
+    print(f"{len(pending)} prompts pending ({max_workers} concurrent requests max); "
+          "0 Pangram API credits.", flush=True)
     show_progress(started)
     model = EditLens()
     print(f"EditLens loaded on {model.device}.", flush=True)
@@ -168,12 +196,15 @@ def run_batch(directory, prompts, scans, seed, key, backend, extra_attempts, sys
     model_lock = threading.Lock()
     abort = threading.Event()
 
-    def solve(path, config, start):
+    def solve(path, config, start, baseline):
+        request_context.row = config["prompt"]["row"]
+
         def generate(prefix):
-            if abort.is_set():
-                raise RuntimeError("Batch stopped")
             try:
-                return router.generate(prefix, prompt=config["prompt"], length=FAST_LENGTH)
+                with request_slots:
+                    if abort.is_set():
+                        raise RuntimeError("Batch stopped")
+                    return router.generate(prefix, prompt=config["prompt"], length=FAST_LENGTH)
             except RequestError as exc:
                 if is_tinker and exc.status == 402:
                     raise RuntimeError(
@@ -197,14 +228,10 @@ def run_batch(directory, prompts, scans, seed, key, backend, extra_attempts, sys
                         final_report = now
             return result
 
-        try:
-            scored = search(path, config, generate, classify, FAST_LENGTH,
-                            max_attempts=scans - start + extra_attempts,
-                            enforce_length=completion_tokens is None)
-            return len(scored)
-        except Exception:
-            abort.set()
-            raise
+        scored = search(path, config, generate, classify, FAST_LENGTH,
+                        max_attempts=scans - start + extra_attempts,
+                        enforce_length=completion_tokens is None, baseline=baseline)
+        return len(scored)
 
     with ThreadPoolExecutor(max_workers=len(pending)) as pool:
         futures = [pool.submit(solve, *item) for item in pending]
@@ -242,15 +269,21 @@ def main():
     parser.add_argument("--completion-tokens", type=int,
                         help="cap new Inkling prefill tokens and score incomplete or off-length text")
     parser.add_argument("--extra-attempts", type=int, help="additional generation attempts per prompt")
+    parser.add_argument("--method", choices=METHODS, default="quest")
+    parser.add_argument("--workers", type=int, help="limit concurrent requests across prompts")
     parser.add_argument("--output", type=Path)
     cohort = parser.add_mutually_exclusive_group()
     cohort.add_argument("--prompts", type=int, help="size of the Alpaca cohort")
     cohort.add_argument("--row", type=int, choices=ROWS, action="append",
                         help="select specific row IDs; default: all ten")
+    cohort.add_argument("--reference", type=Path,
+                        help="use the exact cohort, prompts, and starting answers from this QUEST run")
     args = parser.parse_args()
     scans = args.scans if args.scans is not None else args.rewrites + 1
     if scans < 1:
         parser.error("require at least one score (the baseline)")
+    if args.workers is not None and args.workers < 1:
+        parser.error("--workers must be positive")
     if args.prompts is not None and not 1 <= args.prompts <= 128:
         parser.error("--prompts must be between 1 and 128")
     backend = BACKENDS[args.backend]
@@ -277,12 +310,20 @@ def main():
                 fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
             except BlockingIOError as exc:
                 raise RuntimeError(f"A batch is already running in {args.output}") from exc
-            prompts = (select_prompts(args.prompts) if args.prompts is not None
-                       else [p for p in fetch_prompts() if p["row"] in rows])
+            reference = None
+            if args.reference:
+                reference = load_reference(args.reference)
+                prompts = [config["prompt"] for config, _ in reference.values()]
+            elif args.prompts is not None:
+                prompts = select_prompts(args.prompts)
+            else:
+                prompts = [p for p in fetch_prompts() if p["row"] in rows]
             output = args.output / "outputs"
             output.mkdir(exist_ok=True)
             run_batch(output, prompts, scans, args.seed, key, backend, extra_attempts,
-                      system_prompt=args.system_prompt, completion_tokens=args.completion_tokens)
+                      system_prompt=args.system_prompt, completion_tokens=args.completion_tokens,
+                      method=args.method, reference=reference, reference_path=args.reference,
+                      workers=args.workers)
     except (OSError, ValueError, RuntimeError) as exc:
         parser.exit(1, f"{exc}\n")
 

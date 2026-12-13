@@ -77,6 +77,30 @@ def plot(runs, output, *, show_proposals=True, model_label="Muse Ember 1.1", cos
         plt.close(figure)
 
 
+def anchored_log_forecast(scores, end, *, start=5, cap=10_000):
+    import numpy as np
+
+    x = np.arange(start, end + 1)
+    delta = np.log(x / end)
+    slope = np.dot(delta, scores[x] - scores[end]) / np.dot(delta, delta)
+    crossing = -scores[end] / slope if slope < 0 else np.inf
+    reaches_zero = crossing <= np.log(cap / end)
+    stop = end * np.exp(crossing) if reaches_zero else cap
+    xs = np.geomspace(end, stop, 150)
+    ys = np.maximum(0, scores[end] + slope * np.log(xs / end))
+    if reaches_zero:
+        ys[-1] = 0
+    return xs, ys, reaches_zero
+
+
+def projected_spend(spend, crossing, *, start=5):
+    import numpy as np
+
+    latest = len(spend) - 1
+    marginal_cost = np.polyfit(np.arange(start, latest + 1), spend[start:], 1)[0]
+    return spend[-1] + max(0, marginal_cost) * (crossing - latest)
+
+
 def plot_extrapolation(runs, output, costs, *, start=5, cutoff=100):
     import matplotlib
     matplotlib.use("Agg")
@@ -91,24 +115,9 @@ def plot_extrapolation(runs, output, costs, *, start=5, cutoff=100):
     scores = np.array([best for _, _, best in data])
     spend = np.array(costs) - costs[0]
 
-    def forecast(end):
-        x = np.arange(start, end + 1)
-        delta = np.log(x / end)
-        slope = np.dot(delta, scores[x] - scores[end]) / np.dot(delta, delta)
-        # Bound the displayed horizon if a shallow fit implies a very distant crossing.
-        cap = max(10_000, 2 * latest)
-        log_cap = np.log(cap / end)
-        crossing = -scores[end] / slope if slope < 0 else np.inf
-        reaches_zero = crossing <= log_cap
-        stop = end * np.exp(crossing) if reaches_zero else cap
-        xs = np.geomspace(end, stop, 150)
-        ys = np.maximum(0, scores[end] + slope * np.log(xs / end))
-        if reaches_zero:
-            ys[-1] = 0
-        return xs, ys, reaches_zero
-
-    original_x, original_y, _ = forecast(cutoff)
-    live_x, live_y, reaches_zero = forecast(latest)
+    cap = max(10_000, 2 * latest)
+    original_x, original_y, _ = anchored_log_forecast(scores, cutoff, start=start, cap=cap)
+    live_x, live_y, reaches_zero = anchored_log_forecast(scores, latest, start=start, cap=cap)
     horizon = max(original_x[-1], live_x[-1])
     figure, ax = plt.subplots(figsize=(6.2, 3.7), layout="constrained")
     ax.plot(np.arange(start, latest + 1), scores[start:], color="C1", linewidth=2,
@@ -134,8 +143,7 @@ def plot_extrapolation(runs, output, costs, *, start=5, cutoff=100):
     positions = [x for x in (start, 20, 50) if x < latest / 1.35] + [latest]
     labels = [f"${spend[x]:.2f}" for x in positions]
     if reaches_zero and live_x[-1] > 1.5 * latest:
-        marginal_cost = np.polyfit(np.arange(start, latest + 1), spend[start:], 1)[0]
-        projected_cost = spend[-1] + max(0, marginal_cost) * (live_x[-1] - latest)
+        projected_cost = projected_spend(spend, live_x[-1], start=start)
         positions.append(live_x[-1])
         labels.append(f"~${projected_cost:.2f}")
     top.set_xticks(positions, labels)
