@@ -105,9 +105,11 @@ Examples from Inkling 2 Mini on Round 1 vs Round 200.
 ### dpo
 
 - Our pilot was a 84K token DPO dataset that cost $2.33 (200 rounds with X prompts)
-- We use DPO on tinker (84K tokens is $0.17 for 1 epoch. We'll do 3 epochs)
+- We use DPO on tinker (84K tokens is $0.17 for 1 epoch. We'll do 3 epochs, taking ~30min)
 - We eval with 32 prompts from AlpacaEval using RoBERTa for val accuracy
-- I want to scale-up to 1M tokens (est. $27)
+- I want to scale-up to: 
+  - 1M token generation (est. $27, 1hr of generation)
+  - 1M token DPO (est. $5.71)
 - Implementation: `/nlp/u/dhei/pangram` on Stanford cluster
 - Data: https://huggingface.co/datasets/davidheineman/adversarial-pangram-dpo
 - Results: https://forge.coreweave.com/wandb/david-heineman/adversarial-pangram-v1
