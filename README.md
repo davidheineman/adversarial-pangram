@@ -113,3 +113,7 @@ Examples from Inkling 2 Mini on Round 1 vs Round 200.
 - Implementation: `/nlp/u/dhei/pangram` on Stanford cluster
 - Data: https://huggingface.co/datasets/davidheineman/adversarial-pangram-dpo
 - Results: https://forge.coreweave.com/wandb/david-heineman/adversarial-pangram-v1
+
+<p align="center">
+  <img src=".assets/results-dpo.png" width="500" align="middle" alt="">
+</p>
