@@ -11,6 +11,8 @@ I'm using Muse Ember 1.1 (free on OpenRouter) with Alpaca prompts, and running t
 
 On 10 Alpaca prompts, we can drop the average OpenPangram score from 0.87 to 0.559.
 
+Finally, you can use this procedure to generate DPO pairs for evading the Pangram classifier. I use Inkling 2 Mini to generate 1M tokens ([davidheineman/adversarial-pangram-dpo](https://huggingface.co/datasets/davidheineman/adversarial-pangram-dpo)), and then fine-tune Inkling 2 Mini to achieve a 0.2 average score on held-out AlpacaEval prompts. The total cost of data gen and DPO training was less than $40.
+
 ### next steps
 
 - Use these generations as DPO pairs?
