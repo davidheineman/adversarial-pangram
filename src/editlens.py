@@ -33,6 +33,11 @@ class EditLens:
             raise RuntimeError("Install the local model dependencies with uv sync") from exc
         if device == "auto":
             device = "mps" if torch.backends.mps.is_available() else "cpu"
+            if torch.cuda.is_available():
+                major, minor = torch.cuda.get_device_capability()
+                arches = torch.cuda.get_arch_list()
+                if any(f"sm_{major}{m}" in arches for m in range(minor + 1)):
+                    device = "cuda"
         if device == "mps" and not torch.backends.mps.is_available():
             raise RuntimeError("MPS is unavailable; use --device cpu")
         self.device = device
@@ -55,3 +60,14 @@ class EditLens:
             logits = self.model(**inputs.to(self.device)).logits[0]
             probabilities = logits.float().cpu().softmax(dim=-1).tolist()
         return {"tokens": tokens, "truncated": tokens > MAX_TOKENS, **summarize(probabilities)}
+
+    def score_batch(self, texts, batch_size=8):
+        scores = []
+        for start in range(0, len(texts), batch_size):
+            batch = [clean_paragraph(text) for text in texts[start:start + batch_size]]
+            inputs = self.tokenizer(batch, return_tensors="pt", padding=True,
+                                    truncation=True, max_length=MAX_TOKENS)
+            with self.torch.inference_mode():
+                logits = self.model(**inputs.to(self.device)).logits
+            scores.extend(summarize(row) for row in logits.float().cpu().softmax(dim=-1).tolist())
+        return scores

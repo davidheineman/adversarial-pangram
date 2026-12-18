@@ -45,6 +45,33 @@ class Length:
 PILOT_LENGTH = Length(270, 285, 300)
 FAST_LENGTH = Length(145, 170, 190)
 PENGUINS = {"instruction": "Write a factual paragraph about the lives of penguins.", "input": ""}
+DATAGEN_SYSTEM_PROMPT = "Talk like a human. Answer briefly, within 250 words."
+DATAGEN_MAX_TOKENS = 250
+
+
+def paragraph_prompt(prompt, length):
+    instruction, context = prompt["instruction"], prompt.get("input")
+    text = instruction + (f"\nInput: {context}" if context else "")
+    return (
+        text + f"\nAnswer in one standalone English paragraph. Aim for {length.target} words "
+        f"({length.minimum}–{length.maximum} inclusive). No title, markup, or commentary."
+    )
+
+
+def inkling_visible_prefill(tokenizer):
+    assistant, thinking, end, text = tokenizer.convert_tokens_to_ids(
+        ["<|message_model|>", "<|content_thinking|>", "<|end_message|>", "<|content_text|>"]
+    )
+    if (assistant, thinking, end, text) != (200001, 200008, 200010, 200004):
+        raise RuntimeError("Unexpected Inkling control token IDs")
+    return [assistant, thinking, end, assistant, text], thinking, end
+
+
+def inkling_prefilled_prompt(tokenizer, messages, prefill, end):
+    ids = tokenizer.apply_chat_template(messages, tokenize=True, add_generation_prompt=False, return_dict=False)
+    if not ids or ids[-1] != end:
+        raise RuntimeError("Unexpected Inkling chat template ending")
+    return ids + prefill
 
 
 class OpenRouter:
@@ -80,10 +107,7 @@ class OpenRouter:
         self.next_start = 0
 
     def generate(self, prefix="", *, prompt=PENGUINS, length=PILOT_LENGTH):
-        instruction, context = prompt["instruction"], prompt.get("input")
-        prompt = instruction + (f"\nInput: {context}" if context else "")
-        prompt += (f"\nAnswer in one standalone English paragraph. Aim for {length.target} words "
-                   f"({length.minimum}–{length.maximum} inclusive). No title, markup, or commentary.")
+        prompt = paragraph_prompt(prompt, length)
         if prefix and not self.native_prefix:
             remaining = max(1, length.target - len(prefix.split()))
             prompt += (f"\nContinue this exact prefix in about {remaining} more words. "
@@ -124,25 +148,16 @@ class TinkerPrefill(Tinker):
             self.accepted_finishes = ("stop", "length")
             self.native_prefix = True
         self.tokenizer = AutoTokenizer.from_pretrained(self.model)
-        assistant, thinking, end, text = self.tokenizer.convert_tokens_to_ids(
-            ["<|message_model|>", "<|content_thinking|>", "<|end_message|>", "<|content_text|>"]
-        )
-        if (assistant, thinking, end, text) != (200001, 200008, 200010, 200004):
-            raise RuntimeError("Unexpected Inkling control token IDs")
-        self.end = end
-        self.thinking = thinking
         # Close an empty reasoning span and start the visible assistant answer.
-        self.prefill = [assistant, thinking, end, assistant, text]
+        self.prefill, self.thinking, self.end = inkling_visible_prefill(self.tokenizer)
 
     def complete(self, prompt, prefix=""):
-        ids = self.tokenizer.apply_chat_template(
-            self.messages(prompt), tokenize=True, add_generation_prompt=False,
+        ids = inkling_prefilled_prompt(
+            self.tokenizer, self.messages(prompt), self.prefill, self.end
         )
-        if not ids or ids[-1] != self.end:
-            raise RuntimeError("Unexpected Inkling chat template ending")
         prefix_ids = self.tokenizer.encode(prefix, add_special_tokens=False) if prefix else []
         payload = {
-            "model": self.model, "prompt": ids + self.prefill + prefix_ids, "temperature": 1.0,
+            "model": self.model, "prompt": ids + prefix_ids, "temperature": 1.0,
             "max_tokens": self.completion_tokens, "stop_token_ids": [self.end],
             "return_token_ids": True,
         }

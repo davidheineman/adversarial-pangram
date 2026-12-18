@@ -13,6 +13,7 @@ from pathlib import Path
 from statistics import median
 from urllib.parse import urlencode
 
+import anagram
 from editlens import MODEL as CLASSIFIER, REVISION, EditLens
 from generation import FAST_LENGTH, OpenRouter, RequestError, Tinker, TinkerPrefill, request
 from search import read_log, search, validate_resume
@@ -79,11 +80,14 @@ def select_prompts(count):
 
 
 def run_batch(directory, prompts, scans, seed, key, backend, extra_attempts, system_prompt="",
-              completion_tokens=None):
+              completion_tokens=None, workers=None, classifier="editlens", device="auto"):
+    detector, model_id, revision = ((anagram.Anagram, anagram.MODEL, anagram.REVISION)
+                                    if classifier == "anagram" else (EditLens, CLASSIFIER, REVISION))
+
     def job(prompt):
         path = directory / f"row-{prompt['row']}.jsonl"
-        config = dict(event="config", seed=seed, model=backend.model, classifier=CLASSIFIER,
-                      revision=REVISION, prompt=prompt, max_scans=scans,
+        config = dict(event="config", seed=seed, model=backend.model, classifier=model_id,
+                      revision=revision, prompt=prompt, max_scans=scans,
                       length=vars(FAST_LENGTH), search_version=1)
         if backend is TinkerPrefill:
             config["generation_mode"] = "assistant-text-prefill"
@@ -156,10 +160,11 @@ def run_batch(directory, prompts, scans, seed, key, backend, extra_attempts, sys
         minutes = math.ceil((total - completed) * seconds_per_score / 60)
         print(f"{completed}/{total} scored | ETA ~{minutes} min", flush=True)
 
-    print(f"{len(pending)} concurrent prompts; 0 Pangram API credits.", flush=True)
+    max_workers = min(workers or len(pending), len(pending))
+    print(f"{len(pending)} pending prompts ({max_workers} concurrent); 0 Pangram API credits.", flush=True)
     show_progress(started)
-    model = EditLens()
-    print(f"EditLens loaded on {model.device}.", flush=True)
+    model = detector(device=device)
+    print(f"{model_id} loaded on {model.device}.", flush=True)
     if backend is TinkerPrefill:
         router = TinkerPrefill(key, interval=interval, transport=measured_request,
                                system_prompt=system_prompt, completion_tokens=completion_tokens)
@@ -206,7 +211,7 @@ def run_batch(directory, prompts, scans, seed, key, backend, extra_attempts, sys
             abort.set()
             raise
 
-    with ThreadPoolExecutor(max_workers=len(pending)) as pool:
+    with ThreadPoolExecutor(max_workers=max_workers) as pool:
         futures = [pool.submit(solve, *item) for item in pending]
         try:
             lengths = [future.result() for future in as_completed(futures)]
@@ -242,9 +247,13 @@ def main():
     parser.add_argument("--completion-tokens", type=int,
                         help="cap new Inkling prefill tokens and score incomplete or off-length text")
     parser.add_argument("--extra-attempts", type=int, help="additional generation attempts per prompt")
+    parser.add_argument("--workers", type=int, help="maximum number of concurrent generation requests")
+    parser.add_argument("--classifier", choices=("editlens", "anagram"), default="editlens")
+    parser.add_argument("--device", default="auto", help="classifier device (auto, cpu, mps, cuda)")
     parser.add_argument("--output", type=Path)
     cohort = parser.add_mutually_exclusive_group()
     cohort.add_argument("--prompts", type=int, help="size of the Alpaca cohort")
+    cohort.add_argument("--prompt-file", type=Path, help="JSON array of Alpaca prompt records")
     cohort.add_argument("--row", type=int, choices=ROWS, action="append",
                         help="select specific row IDs; default: all ten")
     args = parser.parse_args()
@@ -253,6 +262,8 @@ def main():
         parser.error("require at least one score (the baseline)")
     if args.prompts is not None and not 1 <= args.prompts <= 128:
         parser.error("--prompts must be between 1 and 128")
+    if args.workers is not None and args.workers < 1:
+        parser.error("--workers must be positive")
     backend = BACKENDS[args.backend]
     if args.completion_tokens is not None:
         if backend is not TinkerPrefill or args.completion_tokens < 1:
@@ -277,12 +288,18 @@ def main():
                 fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
             except BlockingIOError as exc:
                 raise RuntimeError(f"A batch is already running in {args.output}") from exc
-            prompts = (select_prompts(args.prompts) if args.prompts is not None
-                       else [p for p in fetch_prompts() if p["row"] in rows])
+            if args.prompt_file:
+                prompts = json.loads(args.prompt_file.read_text(encoding="utf-8"))
+                if not prompts or len({p["row"] for p in prompts}) != len(prompts):
+                    raise ValueError("Prompt file must contain a nonempty cohort of unique rows")
+            else:
+                prompts = (select_prompts(args.prompts) if args.prompts is not None
+                           else [p for p in fetch_prompts() if p["row"] in rows])
             output = args.output / "outputs"
             output.mkdir(exist_ok=True)
             run_batch(output, prompts, scans, args.seed, key, backend, extra_attempts,
-                      system_prompt=args.system_prompt, completion_tokens=args.completion_tokens)
+                      system_prompt=args.system_prompt, completion_tokens=args.completion_tokens,
+                      workers=args.workers, classifier=args.classifier, device=args.device)
     except (OSError, ValueError, RuntimeError) as exc:
         parser.exit(1, f"{exc}\n")
 

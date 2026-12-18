@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Live Inkling rewrite experiment</title>
+<style>
+  body { font: 16px system-ui; margin: 2rem auto; max-width: 960px; padding: 0 1rem; }
+  img { display: block; max-width: 100%; margin-top: 1rem; }
+  img[hidden] { display: none; }
+</style>
+<h1>Inkling 2 Mini · Live rewrites</h1>
+<p id="status" role="status">Waiting for the experiment…</p>
+<img id="plot" alt="Mean best-so-far detector score" hidden>
+<img id="replay" alt="Replay of accepted and rejected rewrites" hidden>
+<script>
+  const images = { plot: "rewrite-scores.png", replay: "rewrite-replay.gif" };
+  const displayed = {};
+  async function refresh() {
+    try {
+      const response = await fetch("status.json", { cache: "no-store" });
+      if (!response.ok) return;
+      const data = await response.json();
+      const state = data.complete ? "Complete" : data.active ? "Running" : "Stopped";
+      document.getElementById("status").textContent =
+        `${state} · ${data.assessed.toLocaleString()}${data.target ? ` / ${data.target.toLocaleString()}` : ""}` +
+        ` scored · ${data.baselines}${data.prompts ? ` / ${data.prompts}` : ""} baselines · ${data.skipped} skipped` +
+        (data.plot_prompts ? ` · Plot: ${data.plot_prompts} longest ${data.plot_prompts === 1 ? "run" : "runs"}` +
+          ` through ${data.plot_rewrites} ${data.plot_rewrites === 1 ? "rewrite" : "rewrites"}` : "");
+      if (data.assessed) {
+        for (const [id, path] of Object.entries(images)) {
+          if (displayed[id] === data.assessed) continue;
+          const next = new Image();
+          next.onload = () => {
+            const image = document.getElementById(id);
+            image.src = next.src;
+            image.hidden = false;
+            displayed[id] = data.assessed;
+          };
+          next.src = `${path}?t=${Date.now()}`;
+        }
+      }
+    } catch (error) {
+      document.getElementById("status").textContent = "Waiting for the viewer server…";
+    } finally {
+      setTimeout(refresh, 4000);
+    }
+  }
+  refresh();
+</script>
+</html>

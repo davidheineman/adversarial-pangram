@@ -53,7 +53,7 @@ def search(path, config, generate, classify, length, *, max_attempts, enforce_le
             result = classify(candidate)
             if "score" not in result:
                 record({"event": "skipped", "trial": trial, "words": words,
-                        "reason": "classifier context exceeded", **result})
+                        "reason": result.get("reason", "classifier context exceeded"), **result})
                 continue
             keep = best is None or result["score"] < best["result"]["score"]
             entry = {"event": "scored", "trial": trial, "scan": len(scored) + 1,

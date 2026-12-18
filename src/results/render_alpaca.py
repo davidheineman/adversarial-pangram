@@ -6,8 +6,8 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFont
 
-from editlens import MODEL, REVISION, clean_paragraph
-from report import load_runs, plot
+from ..editlens import MODEL, REVISION, clean_paragraph
+from .report import load_runs, plot
 
 BG, INK, MUTED = "#101821", "#edf4fa", "#a0b2c4"
 MINT, CORAL, PANEL, LINE = "#79edbd", "#ffa28d", "#182531", "#314353"

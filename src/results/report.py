@@ -4,7 +4,7 @@ import csv
 from itertools import accumulate
 from statistics import mean
 
-from search import read_log
+from ..search import read_log
 
 
 def load_runs(directory):
@@ -27,7 +27,8 @@ def average_curves(runs):
             enumerate(zip(zip(*scores), zip(*bests), strict=True))]
 
 
-def plot(runs, output, *, show_proposals=True, model_label="Muse Ember 1.1", costs=None):
+def plot(runs, output, *, show_proposals=True, model_label="Muse Ember 1.1", costs=None,
+         score_label="OpenPangram RoBERTa score", expected=None):
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
@@ -45,8 +46,10 @@ def plot(runs, output, *, show_proposals=True, model_label="Muse Ember 1.1", cos
         figure, ax = plt.subplots(figsize=(5.6, 3.36), layout="constrained")
         if show_proposals:
             ax.plot(x, raw, "--", color="C0", label="Mean proposal score", alpha=.8)
-        ax.plot(x, best, color="C1", label="Mean best-so-far score", linewidth=2)
-        ax.set(title=f"OpenPangram RoBERTa score\n({model_label} on Alpaca, {len(runs)} prompts)",
+        cohort = f"{len(runs)}/{expected}" if expected and len(runs) < expected else str(len(runs))
+        ax.plot(x, best, color="C1", label="Mean best-so-far score", linewidth=2,
+                marker="o" if len(x) == 1 else None)
+        ax.set(title=f"{score_label}\n({model_label} on Alpaca, {cohort} prompts)",
                xlabel="rewrites", ylabel="score")
         ax.xaxis.set_major_locator(MaxNLocator(integer=True))
         ax.set_ylim(top=1)
@@ -69,6 +72,10 @@ def plot(runs, output, *, show_proposals=True, model_label="Muse Ember 1.1", cos
                 positions.append(x[-1])
             elif len(amounts) > 1:
                 positions[-1] = x[-1]
+            # Keep the endpoint label without crowding the preceding spend tick.
+            while len(positions) > 2 and positions[-1] - positions[-2] < .11 * max(1, x[-1]):
+                del positions[-2]
+                del amounts[-2]
             ax.set_xlim(0, max(1, x[-1]))
             axis = ax.secondary_xaxis("top")
             axis.set_xticks(positions, [f"${amount:.2f}" for amount in amounts])

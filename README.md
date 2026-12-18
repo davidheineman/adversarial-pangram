@@ -122,3 +122,11 @@ Taken from the DPO model after 2M training steps.
 **Describe the importance of renewable energy** (score=0.0555)
 
 > Renewable energy matters because it reduces our dependence on finite fuels, lowers emissions, and improves public health, since burning coal, oil and gas releases soot, nitrogen oxides and other pollutants that harm lungs and contribute to disease. Solar, wind, water and geothermal resources are widely available and can be replenished, so they offer a more stable long-term energy supply than depleting reserves. Using them helps stabilize prices and reduces the economic and political risks tied to concentrated fossil fuel imports. Renewables also create jobs in manufacturing, installation, maintenance and research, supporting rural and urban economies alike. They are especially important as climate change intensifies: cutting greenhouse gas emissions is a central way to slow warming, protect ecosystems, and reduce pressure on water, forests and coastal regions. Grids can be made more resilient with distributed generation, storage and smart controls, but the transition requires up-front investment, planning and social support. In short, renewable energy is not simply an alternative to fossil fuels; it is a practical and urgent way to secure energy for people and the planet. Need ~145-190 words; must answer one standalone paragraph, no title.
+
+### results on anagram
+
+This also works on [Anagram](https://anagram.cal-data-audit.org) ([cal-data-audit/anagram-detector](https://huggingface.co/cal-data-audit/anagram-detector)).
+
+<p align="center">
+  <img src=".assets/results-anagram.png" width="300" align="middle" alt="">
+</p>
