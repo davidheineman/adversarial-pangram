@@ -1,0 +1,5 @@
+
+# Overleaf source (tools/sync_paper.sh) and local LaTeX builds
+/paper/
+/.overleaf/
+__pycache__/
