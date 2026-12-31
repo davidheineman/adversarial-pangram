@@ -13,6 +13,7 @@
   <script defer src="data/site-data.js"></script>
   <script defer src="data/replay.js"></script>
   <script defer src="data/examples.js"></script>
+  <script defer src="data/human.js"></script>
   <script defer src="figures.js"></script>
   <script defer src="script.js"></script>
 </head>
@@ -38,7 +39,7 @@
         <div id="fig-replay"></div>
       </div>
       <p class="figure-label">Figure 1. Mean OpenPangram score over 200 rounds of rewrites (left), and one prompt's rewrites (right).</p>
-      <figcaption class="cnote">[Inkling 2 Mini on 128 Alpaca prompts. Left: the mean over prompts of the best answer's score after each round. Right: each round cuts the current best answer at the dashed line, regenerates the rest, and keeps the new answer (green) only if OpenPangram scores it lower. A rejected answer is red. Hover over the left plot to pause the replay and show that round's proposal and verdict. –Claude]</figcaption>
+      <figcaption class="cnote">[Inkling 2 Mini on 128 Alpaca prompts. Left: the mean over prompts of the best answer's score after each round. Right: each round cuts the current best answer at the dashed line, regenerates the rest, and keeps the new answer (green) only if OpenPangram scores it lower. A rejected answer is red. Hover over the left plot to pause the replay and show that round's proposal and verdict. The dashed line is the mean score of human-written answers (<a class="ref" href="#setup">Setup</a>). –Claude]</figcaption>
     </figure>
 
     <div class="blog-content">
@@ -80,7 +81,8 @@
           <li>[<b>Generator</b>: Inkling 2 Mini on Tinker. System prompt "Talk like a human. Answer briefly, within 250 words.", at most 250 new tokens per generation. The prompt asks for one paragraph of about 170 words (145–190), but length is not enforced: proposals run from 55 to 358 words, median 190.</li>
           <li><b>Detector</b>: OpenPangram RoBERTa. Scores run from 0 (human) to 1 (AI).<sup><a href="#sidenote-6">6</a></sup></li>
           <li><b>Prompts</b>: 128 Alpaca training prompts.</li>
-          <li><b>Rewrite</b>: cut the current best answer after a uniformly random word (up to word 155), let the model continue from that prefix, and score the result. Keep it if its score is lower.<sup><a href="#sidenote-7">7</a></sup> One round is one scored rewrite per prompt. –Claude]</li>
+          <li><b>Rewrite</b>: cut the current best answer after a uniformly random word (up to word 155), let the model continue from that prefix, and score the result. Keep it if its score is lower.<sup><a href="#sidenote-7">7</a></sup> One round is one scored rewrite per prompt.</li>
+          <li><b>Human baseline</b>: 1,703 human-written answers from <a href="https://huggingface.co/datasets/databricks/databricks-dolly-15k">databricks-dolly-15k</a> (written by Databricks employees in 2023), from the categories with no source passage (open QA, general QA, brainstorming, creative writing) and 100–300 words long. Their mean score is 0.11 with OpenPangram (median 0.04) and 0.02 with Anagram. These means are the dashed "human text" lines in Figures 1, 4 and 5. Dolly may be in either detector's training data. Code: <code>.plotting/score_human.py</code> on the pages branch. –Claude]</li>
         </ul>
       </div>
 
@@ -139,7 +141,7 @@
       <figure class="figure is-wide">
         <div id="fig-dpo"></div>
         <p class="figure-label">Figure 4. DPO train loss and OpenPangram score on held-out AlpacaEval prompts.</p>
-        <figcaption class="cnote">[The validation score is scored every 4 steps. It falls from 0.66 before training to 0.20 at the last eval (2.15M train tokens, two epochs). –Claude]</figcaption>
+        <figcaption class="cnote">[The validation score is scored every 4 steps. It falls from 0.66 before training to 0.20 at the last eval (2.15M train tokens, two epochs). The dashed line is the mean score of human-written answers, 0.11 (<a class="ref" href="#setup">Setup</a>). –Claude]</figcaption>
       </figure>
 
       <h3 id="dpo-examples">Examples from the DPO model</h3>
@@ -152,7 +154,7 @@
       <figure class="figure">
         <div id="fig-anagram"></div>
         <p class="figure-label">Figure 5. The same search with Anagram as the detector.</p>
-        <figcaption class="cnote">[Same generator, prompts and rewrite rule, 100 rounds. Both lines are the mean best score so far. The Anagram score is its weighted AI fraction. The OpenPangram line is the first 100 rounds of Figure 1. Over 100 rounds the Anagram score falls from 0.78 to 0.37 ($0.28), and OpenPangram falls from 0.88 to 0.32 ($1.36). –Claude]</figcaption>
+        <figcaption class="cnote">[Same generator, prompts and rewrite rule, 100 rounds. Both lines are the mean best score so far. The Anagram score is its weighted AI fraction. Dashed lines are each detector's mean score on human-written answers (<a class="ref" href="#setup">Setup</a>). The OpenPangram line is the first 100 rounds of Figure 1. Over 100 rounds the Anagram score falls from 0.78 to 0.37 ($0.28), and OpenPangram falls from 0.88 to 0.32 ($1.36). –Claude]</figcaption>
       </figure>
 
       <h2 id="next">Next steps</h2>

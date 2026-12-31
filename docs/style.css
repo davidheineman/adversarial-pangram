@@ -480,11 +480,11 @@ a { color: inherit; }
 .seg-pill button + button { border-left: 1px solid #c9c8c2; }
 .seg-pill button:hover { color: #000; }
 .seg-pill button[aria-pressed="true"] { background: #f1f0ea; color: #000; font-weight: 600; }
-.replay-text { height: 272px; margin-top: 4px; font-size: 13.5px; }
+.replay-text { height: 259px; margin-top: 4px; font-size: 13.5px; }
 
 /* Figure 2: plot | text | prompt list */
 .viewer2 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 340px; gap: 32px; align-items: start; font-family: var(--font-sans); }
-.viewer2-text .replay-text { height: 288px; }
+.viewer2-text .replay-text { height: 321px; }
 .viewer2-text .muted { color: #8a8a83; }
 .viewer2-list { display: flex; flex-direction: column; height: 380px; border-left: 1px solid #ecebe6; padding-left: 14px; }
 .viewer2-list-head { display: flex; justify-content: space-between; padding: 0 0 6px; color: #45453f; font-size: 12.5px; font-weight: 600; }

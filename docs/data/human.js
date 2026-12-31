@@ -1,0 +1,1 @@
+window.HUMAN = {"source": "databricks/databricks-dolly-15k", "categories": ["open_qa", "general_qa", "brainstorming", "creative_writing"], "words": [100, 300], "n": 1703, "openpangram": {"n": 1703, "mean": 0.1079, "median": 0.0439}, "anagram": {"n": 1694, "mean": 0.0219, "median": 0.0}};
