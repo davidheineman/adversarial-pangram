@@ -2,7 +2,7 @@
 
     python .plotting/update_dpo.py --hero inkling-mini-plain-200 \
         --extra plain-200=inkling-mini-plain-200 filtered=inkling-mini-plain-200-filtered plain-2000=inkling-mini-plain-2000
---hero replaces Figure 4's run; --extra sets the runs in the appendix DPO figure (key=run, with an optional :label).
+--hero replaces Figure 4's run; --samples RUN loads that run's samples.json as the examples; --extra sets the runs in the appendix DPO figure (key=run, with an optional :label).
 """
 import argparse
 import json
@@ -37,6 +37,7 @@ def curves(run):
 ap = argparse.ArgumentParser()
 ap.add_argument("--hero")
 ap.add_argument("--extra", nargs="*", default=[])
+ap.add_argument("--samples", help="run whose samples.json (from src/sample_dpo.py) replaces the DPO examples")
 args = ap.parse_args()
 site = json.loads(OUT.read_text().split("=", 1)[1].rstrip().rstrip(";"))
 if args.hero:
@@ -50,4 +51,7 @@ for item in args.extra:
     print(key, run, runs[key]["val"][-1])
 if args.extra:
     site["dpo_runs"] = runs
+if args.samples:
+    site["dpo_samples"] = [{"q": d["q"], "s": r(d["s"]), "text": d["text"]} for d in json.loads((RESULTS / args.samples / "samples.json").read_text())]
+    print("samples", args.samples, len(site["dpo_samples"]))
 OUT.write_text("window.SITE_DATA = " + json.dumps(site, separators=(",", ":")) + ";\n")
