@@ -49,7 +49,7 @@ def prepare(results):
     print(f"Prepared {len(rows)} new prompts across {SHARDS} shards", flush=True)
 
 
-def write_dataset(directory, pairs, target):
+def write_dataset(directory, pairs, target, selection=PAIR_SELECTION, prompt_style=None):
     rows = {row["row"]: row for row in pairs}
     if len(rows) != len(pairs):
         raise RuntimeError("Training shards overlap")
@@ -73,12 +73,14 @@ def write_dataset(directory, pairs, target):
     summary = {
         "pairs": len(rows),
         "tokens": tokens,
-        "selection": PAIR_SELECTION,
+        "selection": selection,
         "target": target,
         "shortfall": max(0, target - tokens),
         "chosen_score": sum(row["chosen_score"] for row in pairs) / len(rows),
         "rejected_score": sum(row["rejected_score"] for row in pairs) / len(rows),
     }
+    if prompt_style:
+        summary["prompt_style"] = prompt_style
     write_atomic(directory / "summary.json", json.dumps(summary, indent=2) + "\n")
     print(directory.name, summary, flush=True)
     if summary["shortfall"]:
@@ -108,9 +110,52 @@ def summarize(results):
     )
 
 
+# The same 1,536 prompts (the 128-prompt pilot plus the four 1M shards), generated with the plain prompt.
+PLAIN = "tinker-alpaca-1m-plain"
+
+
+def prepare_plain(results):
+    cohort = results / PLAIN
+    cohort.mkdir(parents=True, exist_ok=True)
+    pilot = select_prompts(128)
+    rest = [row for i in range(SHARDS) for row in json.loads((results / "tinker-alpaca-1m" / f"prompts-{i}.json").read_text())]
+    rest.sort(key=lambda row: row["row"])
+    # shards of 128 prompts, so each GPU job scores a manageable 256K rewrites at 2,000 rounds
+    shards = [pilot] + [rest[i:i + 128] for i in range(0, len(rest), 128)]
+    rows = [row["row"] for shard in shards for row in shard]
+    if len(set(rows)) != len(rows):
+        raise RuntimeError("Prompt shards overlap")
+    for i, shard in enumerate(shards):
+        write_atomic(cohort / f"prompts-{i}.json", json.dumps(shard, ensure_ascii=False, indent=2) + "\n")
+    print(f"Prepared {len(rows)} prompts across {len(shards)} shards in {cohort}", flush=True)
+
+
+def summarize_plain(results, rounds, max_score, name):
+    cohort = results / PLAIN
+    combined = []
+    for shard in sorted(cohort.glob("shard-*")):
+        pairs, style, skipped = load_pairs(shard, rounds)
+        if style.get("prompt_style") != "plain":
+            raise RuntimeError(f"{shard} was not generated with the plain prompt")
+        combined.extend(pairs)
+        print(f"{shard.name}: {len(pairs)} pairs, skipped {dict(skipped)}", flush=True)
+    if max_score is not None:
+        combined = [row for row in combined if row["chosen_score"] < max_score]
+    write_dataset(cohort / "best" / name, combined, 0, selection=f"best_through_{rounds}", prompt_style="plain")
+    # the held-out panel of the published DPO run, so validation scores are comparable
+    write_atomic(cohort / "best" / "eval_prompts.json",
+                 (results / "tinker-alpaca-1m" / "best" / "eval_prompts.json").read_text(encoding="utf-8"))
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument("command", choices=("prepare", "summarize"))
+    parser.add_argument("command", choices=("prepare", "summarize", "prepare-plain", "summarize-plain"))
     parser.add_argument("results", type=Path)
+    parser.add_argument("--rounds", type=int, default=200)
+    parser.add_argument("--max-score", type=float, help="keep pairs whose chosen answer scores below this")
+    parser.add_argument("--name", default="plain-200")
     args = parser.parse_args()
-    {"prepare": prepare, "summarize": summarize}[args.command](args.results)
+    if args.command == "summarize-plain":
+        summarize_plain(args.results, args.rounds, args.max_score, args.name)
+    else:
+        {"prepare": prepare, "summarize": summarize, "prepare-plain": prepare_plain}[args.command](args.results)

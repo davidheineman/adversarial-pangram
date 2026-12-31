@@ -49,9 +49,13 @@ DATAGEN_SYSTEM_PROMPT = "Talk like a human. Answer briefly, within 250 words."
 DATAGEN_MAX_TOKENS = 250
 
 
-def paragraph_prompt(prompt, length):
+def paragraph_prompt(prompt, length, style="length"):
     instruction, context = prompt["instruction"], prompt.get("input")
     text = instruction + (f"\nInput: {context}" if context else "")
+    if style == "plain":
+        # No length or format rules: Inkling tends to restate them as planning notes in its answer
+        # ("Need ~145-190 words; must answer one standalone paragraph"). The system prompt asks for brevity.
+        return text
     return (
         text + f"\nAnswer in one standalone English paragraph. Aim for {length.target} words "
         f"({length.minimum}–{length.maximum} inclusive). No title, markup, or commentary."
@@ -103,11 +107,12 @@ class OpenRouter:
         self.interval = interval
         self.transport = transport
         self.system_prompt = system_prompt
+        self.prompt_style = "length"
         self.lock = threading.Lock()
         self.next_start = 0
 
     def generate(self, prefix="", *, prompt=PENGUINS, length=PILOT_LENGTH):
-        prompt = paragraph_prompt(prompt, length)
+        prompt = paragraph_prompt(prompt, length, self.prompt_style)
         if prefix and not self.native_prefix:
             remaining = max(1, length.target - len(prefix.split()))
             prompt += (f"\nContinue this exact prefix in about {remaining} more words. "

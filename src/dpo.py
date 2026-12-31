@@ -67,6 +67,7 @@ class Config:
     dry_run: bool = False
     reevaluate: bool = False
     holdout_path: str | None = None
+    prompt_style: str = "length"  # "plain": prompts without the length rules (see generation.paragraph_prompt)
 
 
 def conversation(prompt, style):
@@ -74,17 +75,18 @@ def conversation(prompt, style):
     if prompt.get("input"):
         text += f"\nInput: {prompt['input']}"
     length = style["length"]
-    text += (
-        f"\nAnswer in one standalone English paragraph. Aim for {length['target']} words "
-        f"({length['minimum']}–{length['maximum']} inclusive). No title, markup, or commentary."
-    )
+    if style.get("prompt_style") != "plain":
+        text += (
+            f"\nAnswer in one standalone English paragraph. Aim for {length['target']} words "
+            f"({length['minimum']}–{length['maximum']} inclusive). No title, markup, or commentary."
+        )
     messages = [{"role": "user", "content": text}]
     if style.get("system_prompt"):
         messages.insert(0, {"role": "system", "content": style["system_prompt"]})
     return messages
 
 
-def load_pairs(source):
+def load_pairs(source, rounds=200):
     pairs, seen = [], set()
     skipped = Counter()
     style = None
@@ -92,12 +94,12 @@ def load_pairs(source):
         config, *entries = read_log(path)
         scans = {x["scan"]: x for x in entries if x["event"] == "scored"}
         # The baseline is scan 1; Round 200 in the report is the 200th rewrite.
-        if 1 not in scans or 201 not in scans:
+        if 1 not in scans or rounds + 1 not in scans:
             skipped["missing_round"] += 1
             continue
         rejected = scans[1]
         best_scan = min(
-            (scan for scan in scans if 1 <= scan <= 201),
+            (scan for scan in scans if 1 <= scan <= rounds + 1),
             key=lambda scan: (scans[scan]["result"]["score"], scan),
         )
         if best_scan == 1:
@@ -114,7 +116,7 @@ def load_pairs(source):
             skipped["duplicate_prompt"] += 1
             continue
         seen.add(key)
-        row_style = {key: config.get(key) for key in ("system_prompt", "length")}
+        row_style = {key: config.get(key) for key in ("system_prompt", "length", "prompt_style")}
         if style is not None and style != row_style:
             raise ValueError(f"{path}: inconsistent generation prompt format")
         style = row_style
@@ -131,7 +133,7 @@ def load_pairs(source):
         )
     if not pairs:
         raise ValueError(
-            f"No usable initial / best-through-200 pairs in {source / 'outputs'}"
+            f"No usable initial / best-through-{rounds} pairs in {source / 'outputs'}"
         )
     return pairs, style, skipped
 
@@ -218,7 +220,7 @@ class PairBuilder(ChatDatasetBuilder):
         return PairBatches(pairs, self.common_config.batch_size), None
 
 
-def evaluation_inputs(tokenizer, instructions):
+def evaluation_inputs(tokenizer, instructions, prompt_style="length"):
     prefill, _, end = inkling_visible_prefill(tokenizer)
     prompts = [
         tinker.ModelInput.from_ints(
@@ -228,7 +230,7 @@ def evaluation_inputs(tokenizer, instructions):
                     {"role": "system", "content": DATAGEN_SYSTEM_PROMPT},
                     {
                         "role": "user",
-                        "content": paragraph_prompt({"instruction": text}, FAST_LENGTH),
+                        "content": paragraph_prompt({"instruction": text}, FAST_LENGTH, prompt_style),
                     },
                 ],
                 prefill,
@@ -434,8 +436,10 @@ def main(config):
         summary = json.loads(
             source.with_name("summary.json").read_text(encoding="utf-8")
         )
-        if summary["pairs"] != len(pairs) or summary.get("selection") != PAIR_SELECTION:
-            raise ValueError("Expected verified best-through-200 preference pairs")
+        if summary["pairs"] != len(pairs) or not str(summary.get("selection", "")).startswith("best_through_"):
+            raise ValueError("Expected verified best-through-N preference pairs")
+        if summary.get("prompt_style", "length") != config.prompt_style:
+            raise ValueError("prompt_style does not match the dataset's generation prompts")
         if summary["tokens"] < summary["target"]:
             raise ValueError("The verified dataset is below its token target")
         if any(row["chosen_score"] >= row["rejected_score"] for row in pairs):
@@ -503,7 +507,7 @@ def main(config):
     steps = len(dataset) * config.epochs
     eval_passes = len({*range(0, steps, config.eval_every), steps - 1}) + 1
     tokenizer = AutoTokenizer.from_pretrained(config.model)
-    prompts, stop_token = evaluation_inputs(tokenizer, instructions)
+    prompts, stop_token = evaluation_inputs(tokenizer, instructions, config.prompt_style)
     eval_prefill = sum(prompt.length for prompt in prompts) * eval_passes
     eval_sample_cap = len(instructions) * config.eval_max_tokens * eval_passes
     report = {

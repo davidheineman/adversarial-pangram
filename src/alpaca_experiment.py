@@ -80,9 +80,13 @@ def select_prompts(count):
 
 
 def run_batch(directory, prompts, scans, seed, key, backend, extra_attempts, system_prompt="",
-              completion_tokens=None, workers=None, classifier="editlens", device="auto"):
-    detector, model_id, revision = ((anagram.Anagram, anagram.MODEL, anagram.REVISION)
-                                    if classifier == "anagram" else (EditLens, CLASSIFIER, REVISION))
+              completion_tokens=None, workers=None, classifier="editlens", device="auto", prompt_style="length"):
+    if classifier == "idealens":
+        import idealens
+        detector, model_id, revision = idealens.IdeaLens, idealens.MODEL, idealens.REVISION
+    else:
+        detector, model_id, revision = ((anagram.Anagram, anagram.MODEL, anagram.REVISION)
+                                        if classifier == "anagram" else (EditLens, CLASSIFIER, REVISION))
 
     def job(prompt):
         path = directory / f"row-{prompt['row']}.jsonl"
@@ -93,6 +97,8 @@ def run_batch(directory, prompts, scans, seed, key, backend, extra_attempts, sys
             config["generation_mode"] = "assistant-text-prefill"
         if system_prompt:
             config["system_prompt"] = system_prompt
+        if prompt_style != "length":
+            config["prompt_style"] = prompt_style
         if completion_tokens is not None:
             config["completion_tokens"] = completion_tokens
             config["generation_mode"] = "native-continuation-capped"
@@ -170,6 +176,7 @@ def run_batch(directory, prompts, scans, seed, key, backend, extra_attempts, sys
                                system_prompt=system_prompt, completion_tokens=completion_tokens)
     else:
         router = backend(key, interval=interval, transport=measured_request, system_prompt=system_prompt)
+    router.prompt_style = prompt_style
     model_lock = threading.Lock()
     abort = threading.Event()
 
@@ -192,8 +199,11 @@ def run_batch(directory, prompts, scans, seed, key, backend, extra_attempts, sys
 
         def classify(text):
             nonlocal completed, final_report
-            with model_lock:
+            if getattr(model, "concurrent", False):  # a remote detector: score outside the lock
                 result = model(text, truncate=completion_tokens is not None)
+            with model_lock:
+                if not getattr(model, "concurrent", False):
+                    result = model(text, truncate=completion_tokens is not None)
                 if "score" in result:
                     completed += 1
                     now = time.monotonic()
@@ -248,7 +258,9 @@ def main():
                         help="cap new Inkling prefill tokens and score incomplete or off-length text")
     parser.add_argument("--extra-attempts", type=int, help="additional generation attempts per prompt")
     parser.add_argument("--workers", type=int, help="maximum number of concurrent generation requests")
-    parser.add_argument("--classifier", choices=("editlens", "anagram"), default="editlens")
+    parser.add_argument("--classifier", choices=("editlens", "anagram", "idealens"), default="editlens")
+    parser.add_argument("--prompt-style", choices=("length", "plain"), default="length",
+                        help="plain drops the length and format rules from the user prompt")
     parser.add_argument("--device", default="auto", help="classifier device (auto, cpu, mps, cuda)")
     parser.add_argument("--output", type=Path)
     cohort = parser.add_mutually_exclusive_group()
@@ -299,7 +311,8 @@ def main():
             output.mkdir(exist_ok=True)
             run_batch(output, prompts, scans, args.seed, key, backend, extra_attempts,
                       system_prompt=args.system_prompt, completion_tokens=args.completion_tokens,
-                      workers=args.workers, classifier=args.classifier, device=args.device)
+                      workers=args.workers, classifier=args.classifier, device=args.device,
+                      prompt_style=args.prompt_style)
     except (OSError, ValueError, RuntimeError) as exc:
         parser.exit(1, f"{exc}\n")
 
