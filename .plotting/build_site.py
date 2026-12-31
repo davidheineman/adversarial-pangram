@@ -1,0 +1,185 @@
+"""Build docs/data/site-data.js from a checkout of the main branch (results/ and .cache/ are gitignored there).
+
+    python .plotting/build_site.py --repo /path/to/adversarial-pangram
+"""
+
+import argparse
+import csv
+import json
+import math
+import re
+from itertools import accumulate
+from pathlib import Path
+from statistics import mean
+
+OUT = Path(__file__).resolve().parents[1] / "docs" / "data"
+FIT_START = 5
+METHODS = {
+    "quest": "QUEST (saved run)",
+    "restart": "Full restart",
+    "sentence": "Sentence cuts",
+    "branch": "Four-parent branching",
+    "early": "Early cuts",
+    "branch-restart": "Branch + restarts",
+}
+
+
+def r(x, n=4):
+    return None if x is None else round(float(x), n)
+
+
+def read_jsonl(path):
+    return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
+
+
+def load_runs(directory):
+    runs = []
+    for path in (directory / "outputs").glob("row-*.jsonl"):
+        entries = read_jsonl(path)
+        scored = [e for e in entries if e["event"] == "scored"]
+        if scored:
+            runs.append((entries[0]["prompt"], scored))
+    return sorted(runs, key=lambda run: run[0]["row"])
+
+
+def best_curves(runs, depth=None):
+    out = []
+    for _, scored in runs:
+        s = [e["result"]["score"] for e in scored[: None if depth is None else depth + 1]]
+        out.append(list(accumulate(s, min)))
+    return out
+
+
+def anchored_log_forecast(scores, end, start=FIT_START, cap=10_000):
+    """Same fit as src/report.py: a line in log(rewrites), anchored at the last observed point."""
+    xs = range(start, end + 1)
+    delta = [math.log(x / end) for x in xs]
+    slope = sum(d * (scores[x] - scores[end]) for d, x in zip(delta, xs)) / sum(d * d for d in delta)
+    crossing = -scores[end] / slope if slope < 0 else math.inf
+    reaches = crossing <= math.log(cap / end)
+    return {"end": end, "y_end": r(scores[end], 5), "slope": r(slope, 6),
+            "zero": r(end * math.exp(crossing), 1) if reaches else None}
+
+
+def projected_spend(spend, crossing, start=FIT_START):
+    xs = list(range(start, len(spend)))
+    ys = spend[start:]
+    mx, my = mean(xs), mean(ys)
+    marginal = sum((x - mx) * (y - my) for x, y in zip(xs, ys)) / sum((x - mx) ** 2 for x in xs)
+    return spend[-1] + max(0, marginal) * (crossing - (len(spend) - 1))
+
+
+def score_csv(path):
+    with path.open() as f:
+        rows = list(csv.DictReader(f))
+    cost0 = float(rows[0]["estimated_cost_usd"])
+    return {
+        "proposal": [r(x["mean_proposal_score"]) for x in rows],
+        "best": [r(x["mean_best_so_far"]) for x in rows],
+        "spend": [r(float(x["estimated_cost_usd"]) - cost0) for x in rows],
+    }
+
+
+def trajectories(runs):
+    """Accepted rewrites per prompt, each stored as the kept prefix length plus the new suffix."""
+    out = []
+    for prompt, scored in runs:
+        steps, parent = [], None
+        for i, e in enumerate(scored):
+            if not e["accepted"]:
+                continue
+            words = e["text"].split()
+            p = e["prefix_words"]
+            if parent is not None and words[:p] != parent[:p]:
+                p = 0  # prefix does not match the previous best: store the full text
+            steps.append({"r": i, "s": r(e["result"]["score"]), "p": p, "t": " ".join(words[p:])})
+            parent = words
+        out.append({"row": prompt["row"], "q": prompt["instruction"],
+                    "scores": [r(e["result"]["score"], 4) for e in scored], "steps": steps})
+    return out
+
+
+# Inkling's planning notes ("Need check: target 170 words ...") leaking into the answer.
+PLANNING = re.compile(r"\bNeed (final|check|count|to answer|correction|code|to be careful)|word count|Let.s count|"
+                      r"145.{0,3}190|standalone (English )?paragraph|Plain paragraph below|I need (final|to answer)|aim for 170", re.I)
+
+
+def planning_counts(runs):
+    out = {}
+    for depth in (0, 200):
+        rows = []
+        for _, scored in runs:
+            kept = [e for e in scored[: depth + 1] if e["accepted"]][-1]
+            rows.append((kept["result"]["score"], bool(PLANNING.search(kept["text"]))))
+        out[depth] = {"with_notes": sum(n for _, n in rows),
+                      "below_0.1": (sum(n for s, n in rows if s < 0.1), sum(s < 0.1 for s, _ in rows)),
+                      "at_least_0.1": (sum(n for s, n in rows if s >= 0.1), sum(s >= 0.1 for s, _ in rows))}
+    return out
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--repo", type=Path, default=Path("."))
+    repo = ap.parse_args().repo.resolve()
+    res = repo / "results"
+
+    # QUEST on OpenPangram, 128 Alpaca prompts, 200 rewrites
+    quest = score_csv(res / "tinker-alpaca-128" / "rewrite-scores.csv")
+    runs = load_runs(res / "tinker-alpaca-128")
+    assert len(runs) == 128
+    best = [mean(col) for col in zip(*best_curves(runs))]
+    fits = {}
+    for end in (100, len(best) - 1):
+        f = anchored_log_forecast(best, end)
+        spend = quest["spend"][: end + 1]
+        f["zero_spend"] = r(projected_spend(spend, f["zero"]), 2) if f["zero"] else None
+        fits[str(end)] = f
+    quest["fits"] = fits
+    quest["prompts"] = len(runs)
+
+    # Rewrite methods, 30 rounds each (inkling-autoresearch-v1)
+    auto = res / "inkling-autoresearch-v1"
+    with (auto / "comparison.csv").open() as f:
+        table = {row["method"]: row for row in csv.DictReader(f)}
+    methods = []
+    for key, name in METHODS.items():
+        mruns = runs if key == "quest" else load_runs(auto / f"inkling-30-{key}")
+        assert len(mruns) == 128, key
+        curve = [mean(col) for col in zip(*best_curves(mruns, 30))]
+        fit = anchored_log_forecast(curve, 30)
+        row = table[key]
+        assert abs(fit["zero"] - float(row["projected_zero_round"])) < 1, (key, fit, row["projected_zero_round"])
+        methods.append({
+            "key": key, "name": name, "best": [r(x) for x in curve], "fit": fit,
+            "spend30": r(row["shared_round_spend_usd"], 3),
+            "zero_spend": r(row["projected_zero_spend_usd"], 2),
+        })
+
+    # Anagram detector, same generator and prompts
+    anagram = score_csv(res / "anagram-inkling-128" / "rewrite-scores.csv")
+
+    # DPO (Inkling 2 Mini on the resampling pairs)
+    dpo = {}
+    for run in ("hero", "pilot"):
+        rows = read_jsonl(repo / ".cache" / "dpo" / f"{run}.jsonl")
+        after = {x["step"]: x["train/total_tokens"] for x in rows if "train/total_tokens" in x}
+        before = {0: 0, **{s + 1: n for s, n in after.items()}}  # validation runs before the step's batch
+        dpo[run] = {
+            "loss": [[after[x["step"]], r(x["train/dpo_loss"])] for x in rows if "train/dpo_loss" in x and x["step"] in after],
+            "val": [[before[x["step"]], r(x["val/roberta_ai_score"])] for x in rows if "val/roberta_ai_score" in x and x["step"] in before],
+            "val_prompts": next(x["val/roberta_scored"] for x in rows if "val/roberta_scored" in x),
+        }
+
+    OUT.mkdir(parents=True, exist_ok=True)
+    site = {"quest": quest, "methods": methods, "anagram": anagram, "dpo": dpo}
+    (OUT / "site-data.js").write_text("window.SITE_DATA = " + json.dumps(site, separators=(",", ":")) + ";\n")
+    (OUT / "examples.js").write_text("window.EXAMPLES = " + json.dumps(trajectories(runs), ensure_ascii=False, separators=(",", ":")) + ";\n")
+    for p in ("site-data.js", "examples.js"):
+        print(p, f"{(OUT / p).stat().st_size / 1e3:.0f} KB")
+    print({m["key"]: (m["fit"]["zero"], m["zero_spend"]) for m in methods})
+    print({k: (v["zero"], v["zero_spend"]) for k, v in fits.items()})
+    print("planning notes in the best answer:", planning_counts(runs))
+
+
+if __name__ == "__main__":
+    main()
