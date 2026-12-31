@@ -38,7 +38,7 @@
         <div id="fig-replay"></div>
       </div>
       <p class="figure-label">Figure 1. Mean OpenPangram score over 200 rounds of rewrites (left), and one prompt's rewrites (right).</p>
-      <figcaption class="cnote">[Inkling 2 Mini on 128 Alpaca prompts. Left: the mean over prompts of the best answer's score after each round, with Tinker spend on the top axis. Right: each round cuts the current best answer at the dashed line, regenerates the rest, and keeps the new answer (green) only if OpenPangram scores it lower. A rejected answer is red. Hover over the left plot to pause the replay and show this prompt's best answer at that round. –Claude]</figcaption>
+      <figcaption class="cnote">[Inkling 2 Mini on 128 Alpaca prompts. Left: the mean over prompts of the best answer's score after each round. Right: each round cuts the current best answer at the dashed line, regenerates the rest, and keeps the new answer (green) only if OpenPangram scores it lower. A rejected answer is red. Hover over the left plot to pause the replay and show that round's proposal and verdict. –Claude]</figcaption>
     </figure>
 
     <div class="blog-content">
@@ -102,7 +102,7 @@
       <figure class="figure is-wide">
         <div id="fig-hist"></div>
         <p class="figure-label">Figure 3. Best score per prompt after 0, 10, 50, 100 and 200 rounds.</p>
-        <figcaption class="cnote">[One count per prompt, in bins of 0.05. The y-axis is cut off so the later rounds stay readable; the round-0 bin at 0.95–1 is labeled with its count. Hover over a legend entry to isolate a round. –Claude]</figcaption>
+        <figcaption class="cnote">[A smoothed histogram (Gaussian kernel, bandwidth 0.035) of each prompt's best score, in prompts per 0.05 of score. The y-axis is cut off so the later rounds stay readable; the round-0 peak at 0.95–1 is labeled with its count. Hover for exact counts, or over a legend entry to isolate a round. –Claude]</figcaption>
       </figure>
 
       <h3 id="what-it-finds">What the search finds</h3>
@@ -118,7 +118,7 @@
       <figure class="figure is-wide">
         <div id="fig-extrap"></div>
         <p class="figure-label">Figure 4. Mean best score on a log axis, with fits to the first 100 and first 200 rounds.</p>
-        <figcaption class="cnote">[Starts at round 5, where the fits start. The top axis is observed Tinker spend. –Claude]</figcaption>
+        <figcaption class="cnote">[Starts at round 5, where the fits start. The top axis is Tinker spend at each tick: observed through round 200, projected (~) after. –Claude]</figcaption>
       </figure>
 
       <h2 id="dpo">Fine-tuning with DPO</h2>
@@ -154,7 +154,7 @@
 
       <h2 id="anagram">Results on Anagram</h2>
       <p>This also works on <a href="https://anagram.cal-data-audit.org">Anagram</a> (<a href="https://huggingface.co/cal-data-audit/anagram-detector">cal-data-audit/anagram-detector</a>).</p>
-      <figure class="figure is-wide">
+      <figure class="figure">
         <div id="fig-anagram"></div>
         <p class="figure-label">Figure 6. The same search with Anagram as the detector.</p>
         <figcaption class="cnote">[Same generator, prompts and rewrite rule, 100 rounds. Both lines are the mean best score so far. The Anagram score is its weighted AI fraction. The OpenPangram line is the first 100 rounds of Figure 1. Over 100 rounds the Anagram score falls from 0.78 to 0.37 ($0.28), and OpenPangram falls from 0.88 to 0.32 ($1.36). –Claude]</figcaption>

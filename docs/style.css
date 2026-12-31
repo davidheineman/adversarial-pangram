@@ -471,3 +471,13 @@ a { color: inherit; }
 .site-source { text-decoration: none; }
 .site-source:hover { text-decoration: underline; text-underline-offset: 4px; }
 @media (max-width: 699px) { .site-header { min-height: 72px; padding: 14px 0; } }
+
+/* Figure 1 replay: prompt on the left, one segmented e.g. pill on the right; fixed-size text box */
+.replay-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 6px; }
+.replay-prompt { padding-top: 3px; }
+.seg-pill { display: inline-flex; flex: none; overflow: hidden; border: 1px solid #c9c8c2; border-radius: 999px; background: #fff; }
+.seg-pill button { padding: 3px 10px; border: 0; background: none; color: #6c6c66; font: 12px var(--font-sans); cursor: pointer; white-space: nowrap; }
+.seg-pill button + button { border-left: 1px solid #c9c8c2; }
+.seg-pill button:hover { color: #000; }
+.seg-pill button[aria-pressed="true"] { background: #f1f0ea; color: #000; font-weight: 600; }
+.replay-text { height: 272px; margin-top: 4px; font-size: 13.5px; }

@@ -1,6 +1,6 @@
 """Build docs/data/site-data.js from a checkout of the main branch (results/ and .cache/ are gitignored there).
 
-    python .plotting/build_site.py --repo /path/to/adversarial-pangram
+    cd /path/to/adversarial-pangram && HF_HUB_OFFLINE=1 uv run python /path/to/pages/.plotting/build_site.py --repo .
 """
 
 import argparse
@@ -120,8 +120,19 @@ def planning_counts(runs):
 REPLAY_ROWS = (242, 228, 345)  # the README's fruit salad, steak and renewable energy prompts
 
 
-def replays(runs):
-    """Every proposal for a few prompts, each stored as (kept prefix length, new suffix) against the best so far."""
+def token_counter(repo):
+    """OpenPangram token counts, as in the README replay GIF (src/results/live_report.py)."""
+    import sys
+    sys.path.insert(0, str(repo))
+    from transformers import AutoTokenizer
+    from src.editlens import MODEL, REVISION, clean_paragraph
+    tok = AutoTokenizer.from_pretrained(MODEL, revision=REVISION)
+    return lambda words: len(tok.encode(clean_paragraph(" ".join(words)), add_special_tokens=False)) if words else 0
+
+
+def replays(runs, count):
+    """Every proposal for a few prompts, each stored as (kept prefix length, new suffix) against the best so far,
+    plus OpenPangram token positions of the cut, the halfway point and the end."""
     out = []
     for prompt, scored in runs:
         if prompt["row"] not in REPLAY_ROWS:
@@ -130,7 +141,9 @@ def replays(runs):
         for e in scored:
             words = e["text"].split()
             p = e["prefix_words"] if best is not None and words[: e["prefix_words"]] == best[: e["prefix_words"]] else 0
-            steps.append({"s": r(e["result"]["score"]), "p": p, "t": " ".join(words[p:]), "a": int(e["accepted"])})
+            mid = round((len(words) + p) / 2)
+            steps.append({"s": r(e["result"]["score"]), "p": p, "t": " ".join(words[p:]), "a": int(e["accepted"]),
+                          "k": [count(words[:p]), count(words[:mid]), count(words)]})
             if e["accepted"]:
                 best = words
         out.append({"row": prompt["row"], "q": prompt["instruction"], "steps": steps})
@@ -192,7 +205,7 @@ def main():
 
     OUT.mkdir(parents=True, exist_ok=True)
     site = {"quest": quest, "methods": methods, "anagram": anagram, "dpo": dpo}
-    (OUT / "replay.js").write_text("window.REPLAY = " + json.dumps(replays(runs), ensure_ascii=False, separators=(",", ":")) + ";\n")
+    (OUT / "replay.js").write_text("window.REPLAY = " + json.dumps(replays(runs, token_counter(repo)), ensure_ascii=False, separators=(",", ":")) + ";\n")
     (OUT / "site-data.js").write_text("window.SITE_DATA = " + json.dumps(site, separators=(",", ":")) + ";\n")
     (OUT / "examples.js").write_text("window.EXAMPLES = " + json.dumps(trajectories(runs), ensure_ascii=False, separators=(",", ":")) + ";\n")
     for p in ("site-data.js", "examples.js", "replay.js"):
