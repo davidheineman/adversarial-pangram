@@ -43,7 +43,7 @@
         <div id="fig-quest"></div>
         <div id="fig-replay"></div>
       </div>
-      <p class="figure-label">Figure 1. Average OpenPangram score of Inkling 2 Mini <span class="cnote">[128 &ndash;Claude]</span> generations after 2,000 rounds of rewrites.</p>
+      <p class="figure-label">Figure 1. Average OpenPangram score of Inkling 2 Mini generations after 2,000 rounds of rewrites.</p>
       <figcaption>In this post, we use a simple resampling method to rewrite generations from Inkling 2 Mini to fool OpenPangram: we regenerate random suffixes, accepting the new generation if the classifier score improves.</figcaption>
     </figure>
 
@@ -92,7 +92,7 @@
           <p id="sidenote-8"><span class="sn-num">8</span><a href="https://huggingface.co/datasets/tatsu-lab/alpaca">tatsu-lab/alpaca</a></p>
           <p id="sidenote-9"><span class="sn-num">9</span><a href="https://huggingface.co/pangram/editlens_roberta-large">pangram/editlens_roberta-large</a></p>
         </aside>
-        <p>My experiments use Inkling 2 Mini<sup><a href="#sidenote-7">7</a></sup> with Alpaca prompts<sup><a href="#sidenote-8">8</a></sup> and the OpenPangram RoBERTa classifier.<sup><a href="#sidenote-9">9</a></sup> The 128 Alpaca prompts in <a class="ref" href="#fig-quest">Figure&nbsp;1</a> cost $<span class="cnote">[27.71 &ndash;Claude]</span> using Tinker for 2,000 rounds, and cost <span class="cnote">[$25.59 (1,602 rounds) &ndash;Claude]</span> to rewrite below the human baseline.</p>
+        <p>My experiments use Inkling 2 Mini<sup><a href="#sidenote-7">7</a></sup> with Alpaca prompts<sup><a href="#sidenote-8">8</a></sup> and the OpenPangram RoBERTa classifier.<sup><a href="#sidenote-9">9</a></sup> The 128 Alpaca prompts in <a class="ref" href="#fig-quest">Figure&nbsp;1</a> cost $27.71 using Tinker for 2,000 rounds, and cost $25.59 (1,602 rounds) to rewrite below the human baseline.</p>
       </div>
 
       <p>For generating with Inkling, I use the system prompt: <code>Talk like a human. Answer briefly, within 250 words</code>. The resampling technique uses QUEST, which is a simple greedy Metropolis&ndash;Hastings rule: we randomly cut the generation, resample, and keep the new (proposed) generation if achieves a lower OpenPangram score.</p>
@@ -120,7 +120,7 @@
 
       <h2 id="extrapolation">Rewrite cost is predictable, empirically</h2>
 
-      <p>I also observed that revisions scale in a log-log relationship with increased compute. Here, I fit a power law to the a few initial rounds of revision and extrapolate the cost of rewriting a set of samples to match the human baseline. Using the first 100 rounds of rewrites, $1.36 in cost, my extrapolation to the human baseline predicts a <span class="cnote">[$32.29 (2,331 rounds) &ndash;Claude]</span> cost of revision, where the observed cost was <span class="cnote">[$25.59 (1,602 rounds) &ndash;Claude]</span>: a <span class="cnote">[26 &ndash;Claude]</span>% relative error.</p>
+      <p>I also observed that revisions scale in a log-log relationship with increased compute. Here, I fit a power law to the a few initial rounds of revision and extrapolate the cost of rewriting a set of samples to match the human baseline. Using the first 100 rounds of rewrites, $1.36 in cost, my extrapolation to the human baseline predicts a $32.29 (2,331 rounds) cost of revision, where the observed cost was $25.59 (1,602 rounds): a <span class="cnote">[26 &ndash;Claude]</span>% relative error.</p>
 
       <p>This extrapolation isn&rsquo;t <em>amazing</em> (it&rsquo;s not quite as good as our scaling law extrapolations), but it&rsquo;s surprising that we can perform any extrapolation at all.</p>
 
