@@ -160,7 +160,7 @@
 
   function figReplay(el) {
     const state = el.__state || (el.__state = { idx: 0 });
-    let timer = null, visible = true, scrubbing = false, round = 1;
+    let visible = true, scrubbing = false, round = 0;
 
     const head = document.createElement("div");
     head.className = "replay-head";
@@ -225,24 +225,35 @@
     }
 
     // Fixed font size; if the answer runs past the box, cut it at a word and end with "…".
-    function setText(kept, added, color) {
-      const html = (k, a, more) => `<span>${esc(k.join(" "))}</span>${k.length && a.length ? " " : ""}<span style="${color ? `color:${color}` : ""}">${esc(a.join(" "))}</span>${more ? "…" : ""}`;
-      textEl.innerHTML = html(kept, added, false);
-      if (textEl.scrollHeight <= textEl.clientHeight + 1) return;
-      const all = kept.concat(added);
-      let lo = 0, hi = all.length;
-      while (lo < hi) {
-        const mid = Math.ceil((lo + hi) / 2);
-        textEl.innerHTML = html(all.slice(0, Math.min(mid, kept.length)), all.slice(kept.length, Math.max(mid, kept.length)), true);
-        if (textEl.scrollHeight <= textEl.clientHeight + 1) lo = mid; else hi = mid - 1;
+    // How many words fit is measured once per text, so streaming frames stay cheap.
+    const fitCache = new WeakMap();
+    const fits = () => textEl.scrollHeight <= textEl.clientHeight + 1;
+    function fitCount(words) {
+      if (fitCache.has(words)) return fitCache.get(words);
+      textEl.textContent = words.join(" ");
+      let n = words.length;
+      if (!fits()) {
+        let lo = 0, hi = words.length;
+        while (lo < hi) {
+          const mid = Math.ceil((lo + hi) / 2);
+          textEl.textContent = words.slice(0, mid).join(" ") + "…";
+          if (fits()) lo = mid; else hi = mid - 1;
+        }
+        n = lo;
       }
-      textEl.innerHTML = html(all.slice(0, Math.min(lo, kept.length)), all.slice(kept.length, Math.max(lo, kept.length)), true);
+      fitCache.set(words, n);
+      return n;
+    }
+    function setText(words, cut, shown, color) {
+      const n = fitCount(words), end = Math.min(shown, n), c = Math.min(cut, end);
+      const k = words.slice(0, c), a = words.slice(c, end);
+      textEl.innerHTML = `<span>${esc(k.join(" "))}</span>${k.length && a.length ? " " : ""}<span style="${color ? `color:${color}` : ""}">${esc(a.join(" "))}</span>${shown > n ? "…" : ""}`;
     }
 
     // words: text to show; cut/shown in words; cutTok/shownTok in tokens for the bar
     function draw({ words, cut, shown, cutTok, shownTok, verdict, before, after, r }) {
       const color = verdict == null ? null : verdict ? VERDICT.keep : VERDICT.reject;
-      setText(words.slice(0, cut), words.slice(cut, shown), color);
+      setText(words, cut, shown, color);
       bar.kept.attr("x", 0).attr("width", x(cutTok));
       bar.added.attr("x", x(cutTok)).attr("width", Math.max(0, x(shownTok) - x(cutTok))).attr("fill", color || VERDICT.bar);
       cutG.style("display", r === 0 ? "none" : null).attr("transform", `translate(${x(cutTok)},0)`);
@@ -252,47 +263,64 @@
       status.innerHTML = s;
     }
 
-    // phase 0: the kept prefix; 1: half the continuation; 2: all of it; 3: scored and colored
-    function frameAt(r, phase) {
+    // One round: the kept prefix, then the continuation streamed word by word, then the score.
+    const T_PREFIX = 70, T_STREAM = 250, T_SCORE = 280, T_ROUND = T_PREFIX + T_STREAM + T_SCORE, T_LOOP = 1800;
+    // t: ms into round r (Infinity = scored)
+    function frameAt(r, t) {
       const s = P.steps[r], w = P.words[r];
       if (r === 0) return { words: w, cut: 0, shown: w.length, cutTok: 0, shownTok: s.k[2], verdict: null, before: s.s, r };
       const base = { cut: s.p, cutTok: s.k[0], before: P.bestScore[r - 1], r };
-      if (phase === 0) return { ...base, words: P.bestBefore[r], shown: s.p, shownTok: s.k[0], verdict: null };
-      if (phase === 1) return { ...base, words: w, shown: Math.round((w.length + s.p) / 2), shownTok: s.k[1], verdict: null };
-      if (phase === 2) return { ...base, words: w, shown: w.length, shownTok: s.k[2], verdict: null };
+      if (t < T_PREFIX) return { ...base, words: P.bestBefore[r], shown: s.p, shownTok: s.k[0], verdict: null };
+      const u = (t - T_PREFIX) / T_STREAM;
+      if (u < 1) {
+        // tokens: piecewise linear through the cut, the middle word and the end (s.k)
+        const tok = u < 0.5 ? s.k[0] + (s.k[1] - s.k[0]) * u * 2 : s.k[1] + (s.k[2] - s.k[1]) * (u - 0.5) * 2;
+        return { ...base, words: w, shown: s.p + Math.round(u * (w.length - s.p)), shownTok: Math.round(tok), verdict: null };
+      }
       return { ...base, words: w, shown: w.length, shownTok: s.k[2], verdict: !!s.a, after: s.s };
     }
 
-    const PHASES = [110, 110, 110, 420];
-    function step(r, phase) {
-      if (!visible || scrubbing) return;
-      const n = P.steps.length - 1;
-      if (r > n) { timer = setTimeout(() => step(1, 0), 1800); return; }
-      round = r;
-      draw(frameAt(r, phase));
-      if (lead.marker) lead.marker(r);
-      timer = setTimeout(() => (phase === 3 ? step(r + 1, 0) : step(r, phase + 1)), PHASES[phase]);
+    let raf = null, t0 = 0, from = 1, lastKey = "";
+    function show(f) {
+      const key = `${state.idx}:${f.r}:${f.shown}:${f.shownTok}:${f.verdict}`;
+      if (key !== lastKey) { lastKey = key; draw(f); }
     }
+    function setRound(r) { if (r !== round) { round = r; if (lead.marker) lead.marker(r); } }
+    function tick(now) {
+      raf = null;
+      if (!visible || scrubbing) return;
+      const n = P.steps.length - 1, dt = now - t0, k = Math.floor(dt / T_ROUND), r = from + k;
+      if (r > n) {
+        if (dt - (n - from + 1) * T_ROUND > T_LOOP) { from = 1; t0 = now; }
+      } else {
+        setRound(r);
+        show(frameAt(r, dt - k * T_ROUND));
+      }
+      raf = requestAnimationFrame(tick);
+    }
+    function stop() { if (raf) cancelAnimationFrame(raf); raf = null; }
     function start(r) {
-      clearTimeout(timer);
-      if (reducedMotion) return draw(frameAt(P.steps.length - 1, 3));
-      step(r, 0);
+      stop();
+      lastKey = "";
+      if (reducedMotion) return draw(frameAt(P.steps.length - 1, Infinity));
+      from = r; t0 = performance.now();
+      raf = requestAnimationFrame(tick);
     }
 
     setup();
     // While hovering the left plot: the proposal at that round, scored and colored.
     lead.replay = {
-      scrub(r) { scrubbing = true; clearTimeout(timer); draw(frameAt(r, 3)); },
+      scrub(r) { scrubbing = true; stop(); lastKey = ""; round = r; draw(frameAt(r, Infinity)); },
       release(r) { scrubbing = false; start(Math.min(r + 1, P.steps.length - 1)); },
     };
     const io = new IntersectionObserver(([e]) => {
       const was = visible;
       visible = e.isIntersecting;
-      if (visible && !was && !scrubbing) start(round);
-      if (!visible) clearTimeout(timer);
+      if (visible && !was && !scrubbing) start(Math.max(1, round));
+      if (!visible) stop();
     });
     io.observe(el);
-    el.__cleanup = () => { clearTimeout(timer); io.disconnect(); };
+    el.__cleanup = () => { stop(); io.disconnect(); };
     start(1);
   }
 
@@ -527,7 +555,7 @@
     const F100 = Q.fits["100"];
     const FN = Q.fits[String(n)];
     const { main, width } = withLegendRight(el, 880, [
-      { key: "obs", label: `Observed (rounds 5–${n})`, color: COLOR.best },
+      { key: "obs", label: "Observed", color: COLOR.best },
       { key: "f100", label: "Fit to first 100", color: COLOR.fit100, dash: true },
       { key: "fN", label: `Fit to first ${n}`, color: COLOR.fit200, dash: true },
     ]);
@@ -685,7 +713,7 @@
     ];
     const { main, width } = withLegendRight(el, 840, series);
     const m = { top: 14, right: 16, bottom: 46, left: 50 };
-    const { g, iw, ih } = frame(main, width, 300, m);
+    const { g, iw, ih } = frame(main, width, 270, m);
     const x = d3.scaleLinear().domain([0, n]).range([0, iw]);
     const y = d3.scaleLinear().domain(d3.extent(series.flatMap((s) => s.v))).nice().range([ih, 0]);
     axes(g, x, y, iw, ih, { yFormat: d3.format(".1f"), yCount: 6, xLabel: "rounds of rewrites", yLabel: "detector score" });
