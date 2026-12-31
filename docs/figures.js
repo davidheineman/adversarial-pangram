@@ -188,7 +188,7 @@
     RP.forEach((p, i) => {
       const b = document.createElement("button");
       b.type = "button";
-      b.textContent = `e.g. ${i + 1}`;
+      b.textContent = `ex ${i + 1}`;
       b.title = p.q;
       b.setAttribute("aria-pressed", i === state.idx);
       b.addEventListener("click", () => {
@@ -584,7 +584,7 @@
     const y = d3.scaleLog().domain([0.07, 1]).range([ih, 0]);
     const ticks = [10, 20, 50, 100, 200, 500, 1000, 2000, 5000].filter((v) => v < horizon);
     axes(g, x, y, iw, ih, { xTicks: ticks, xFormat: logTick, yTicks: [0.07, 0.1, 0.2, 0.3, 0.5, 0.7, 1], yFormat: d3.format("~g"), xLabel: "rounds of rewrites (log scale)", yLabel: "OpenPangram score (log scale)" });
-    const topTicks = iw < 420 ? ticks.filter((v) => v !== 500 && v !== 20) : ticks; // room for the wider spend labels
+    const topTicks = iw < 420 ? ticks.filter((v) => v !== 500 && v !== 20 && v !== 1000) : ticks; // room for the wider spend labels
     topAxis(g, x, topTicks, topTicks.map((v) => (v <= n ? usd(Q.spend[v]) : `~${usd(spendAt(Q.spend, v))}`)), iw, "Tinker spend");
 
     humanRule(g, iw, y, H, "", "#8a8a83");
@@ -595,21 +595,15 @@
     g.append("text").attr("x", x(100) - 4).attr("y", 12).attr("text-anchor", "end").attr("fill", "#8a8a83").style("font", "11.5px var(--font-sans)").text("fit ends");
 
     const narrow = iw < 420;
-    // predicted vs observed at the last observed round
-    const obs = Q.best[n], pred = F.at(n);
-    g.append("line").attr("x1", x(n)).attr("x2", x(n)).attr("y1", y(obs)).attr("y2", y(pred)).attr("stroke", "#45453f").attr("stroke-width", 1);
-    g.append("circle").attr("cx", x(n)).attr("cy", y(obs)).attr("r", 3).attr("fill", COLOR.best);
-    g.append("circle").attr("cx", x(n)).attr("cy", y(pred)).attr("r", 3).attr("fill", COLOR.fit100);
+    // one note: at the round the observed curve crosses the human-text line, the fit's score error and the cost it implied
+    const obs = Q.best[obsCross], pred = F.at(obsCross);
+    g.append("line").attr("x1", x(obsCross)).attr("x2", x(obsCross)).attr("y1", y(obs)).attr("y2", y(pred)).attr("stroke", "#45453f").attr("stroke-width", 1);
+    g.append("circle").attr("cx", x(obsCross)).attr("cy", y(obs)).attr("r", 3).attr("fill", COLOR.best);
+    g.append("circle").attr("cx", x(obsCross)).attr("cy", y(pred)).attr("r", 3).attr("fill", COLOR.fit100);
+    g.append("circle").attr("cx", x(predCross)).attr("cy", y(H)).attr("r", 3).attr("fill", COLOR.fit100);
     const e = d3.format("+.1%")((pred - obs) / obs);
-    handNote(g, `at ${comma(n)} rewrites: ${f3(obs)} observed\nvs. ${f3(pred)} predicted (${e} error)`,
-      narrow ? [x(150), y(0.55)] : [x(300), y(0.5)], [x(n) - 3, y(Math.sqrt(obs * pred)) - 6], "middle", -0.12);
-    // where each crosses the human-text line
-    g.append("circle").attr("cx", x(obsCross)).attr("cy", y(Q.best[obsCross])).attr("r", 3).attr("fill", COLOR.best);
-    g.append("circle").attr("cx", x(predCross)).attr("cy", y(H)).attr("r", 3.5).attr("fill", COLOR.fit100);
-    handNote(g, `observed: below human text\nafter ${comma(obsCross)} rewrites (${usd(Q.spend[obsCross])})`,
-      narrow ? [x(60), y(0.085)] : [x(200), y(0.082)], [x(obsCross) - 4, y(Q.best[obsCross]) + 4], "middle", 0.1);
-    handNote(g, `prediction: ${comma(Math.round(predCross))}\nrewrites (~${usd(spendAt(Q.spend, predCross))})`,
-      narrow ? [x(predCross), y(0.2)] : [x(predCross) * 0.97, y(0.2)], [x(predCross), y(H) - 6], "middle", 0.1);
+    handNote(g, `below human text after ${comma(obsCross)} rewrites:\npredicted ~${usd(spendAt(Q.spend, predCross))}, actual ${usd(Q.spend[obsCross])}\nscore ${f3(pred)} predicted vs. ${f3(obs)} (${e} error)`,
+      narrow ? [x(120), y(0.5)] : [x(260), y(0.45)], [x(obsCross) - 3, y(Math.sqrt(obs * pred)) - 6], "middle", -0.12);
     hover(g, iw, ih, x, (i) => [{ v: Q.best[i], c: COLOR.best }, { v: F.at(i), c: COLOR.fit100 }], y,
       (i) => `<div class="tip-head">Round ${i}</div>${row("observed", f3(Q.best[i]), COLOR.best)}${row("fit", f3(F.at(i)), COLOR.fit100)}${row("spend", usd(Q.spend[i]))}`, [10, n]);
   }

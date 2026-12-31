@@ -120,14 +120,14 @@
 
       <h2 id="extrapolation">Rewrite cost is predictable, empirically</h2>
 
-      <p>I also observed that revisions scale in a log-log relationship with increased compute. Here, I fit a power law to the a few initial rounds of revision and extrapolate the cost of rewriting a set of samples to match the human baseline. Using the first 100 rounds of rewrites, $1.36 in cost, my extrapolation to the human baseline predicts a $32.29 (2,331 rounds) cost of revision, where the observed cost was $25.59 (1,602 rounds): a 26% relative error.</p>
+      <p>I also observed that revisions scale in a log-log relationship with increased compute. Here, I fit a power law to the a few initial rounds of revision and extrapolate the cost of rewriting a set of samples to match the human baseline. Using the first 100 rounds of rewrites, $1.36 in cost, my extrapolation to the human baseline predicts a $32.29 (2,331 rounds) cost of revision, where the observed cost was $25.59 (1,602 rounds)<span class="cnote">[. Measured in score instead, at round 1,602, where the observed average crosses the human baseline (0.107), the fit predicts 0.123: a 15% relative error. This is the error a scaling-law fit would report, while the 26% error in cost compounds the shallow slope of the curve near the baseline. &ndash;Claude]</span></p>
 
       <p>This extrapolation isn&rsquo;t <em>amazing</em> (it&rsquo;s not quite as good as our scaling law extrapolations), but it&rsquo;s surprising that we can perform any extrapolation at all.</p>
 
       <figure id="fig-extrap-figure" class="figure">
         <div id="fig-extrap"></div>
         <p class="figure-label">Figure 3. Power-law extrapolation of revision cost from 100 rounds to the human baseline.</p>
-        <figcaption>We fit a power-law to predict the cost of generating samples which fool OpenPangram (dashed line). Our extrapolation uses 5% of the full cost and achieves a 26% relative error.</figcaption>
+        <figcaption>We fit a power-law to predict the cost of generating samples which fool OpenPangram (dashed line). Our extrapolation uses 5% of the full cost and achieves a <span class="cnote">[15 &ndash;Claude]</span>% relative error<span class="cnote">[in score where the observed curve crosses the human baseline &ndash;Claude]</span>.</figcaption>
       </figure>
 
       <h2 id="dpo">Fine-tuning with DPO</h2>
@@ -154,7 +154,7 @@
 
       <h3 id="dpo-examples">Example outputs</h3>
 
-      <p>Here are samples from our running examples taken from the DPO model at the end of training:</p>
+      <p>Here are samples from our running examples taken from the DPO model at the end of training: <span class="cnote">[These samples are still from the earlier DPO model, and one still contains Inkling&rsquo;s planning notes. I will replace them with samples from the new DPO model when it finishes training. &ndash;Claude]</span></p>
 
       <div id="dpo-samples"></div>
 
@@ -178,13 +178,18 @@
 
       <h2 id="next">Next steps</h2>
 
-      <p><strong>Attack Pangram.</strong> I&rsquo;d be interested to scale-up this experiment to the Pangram API. However, Pangram is quite pricey. Pangram costs $0.05 for 100 words, so simply reproducing Figure 1 () <span class="cnote">[At $0.05 per 100 words, Figure 1 (256K scores of ~190-word answers) would cost about $30K, or $24K to reach the human baseline. The DPO data (283K scores over 1,536 prompts) would cost about $34K. Pangram&rsquo;s bulk API is 20% cheaper. &ndash;Claude]</span></p>
+      <div class="paragraph-with-sidenote">
+        <aside class="sidenote">
+          <p id="sidenote-15"><span class="sn-num">15</span><a href="https://www.pangram.com/pricing">pangram.com/pricing</a></p>
+        </aside>
+        <p><strong>Attack Pangram.</strong> I&rsquo;d be interested to scale-up this experiment to the Pangram API. However, Pangram is quite pricey. Pangram costs $0.05 for 100 words,<sup><a href="#sidenote-15">15</a></sup> so simply reproducing Figure 1 (roughly <span class="cnote">[50M &ndash;Claude]</span> words) would cost about $30K<span class="cnote">[($25K at exactly $0.05 per 100 words; about $30K if each request is billed in whole 100-word blocks, as most answers are 150&ndash;250 words) &ndash;Claude]</span> to test the 2,000 revisions, and collecting data for a DPO experiment would be a slightly higher cost than that.</p>
+      </div>
 
       <div class="paragraph-with-sidenote">
         <aside class="sidenote">
-          <p id="sidenote-15"><span class="sn-num">15</span><a href="https://openai.com/safety-alignment/argo/">Interpreting Black Box Reward Models</a></p>
+          <p id="sidenote-16"><span class="sn-num">16</span><a href="https://openai.com/safety-alignment/argo/">Interpreting Black Box Reward Models</a></p>
         </aside>
-        <p><strong>Extract implicit rubrics.</strong> It would be great to extract what these classifiers are actually looking for. For instance, one could reverse-engineer rubrics to write out what the Pangram classifier is thinking. I think OpenAI&rsquo;s Argo <sup><a href="#sidenote-15">15</a></sup> is a neat demonstration of this method, and could be applied here.</p>
+        <p><strong>Extract implicit rubrics.</strong> It would be great to extract what these classifiers are actually looking for. For instance, one could reverse-engineer rubrics to write out what the Pangram classifier is thinking. I think OpenAI&rsquo;s Argo <sup><a href="#sidenote-16">16</a></sup> is a neat demonstration of this method, and could be applied here.</p>
       </div>
 
       <p><strong>Improved adversarial attacks.</strong> Of course would could try more clever methods. E.g. improvements on the QUEST resampling method, or taking advantage of having access to the model weights or classifier logits.</p>
@@ -199,9 +204,9 @@
 
       <div class="paragraph-with-sidenote">
         <aside class="sidenote">
-          <p id="sidenote-16"><span class="sn-num">16</span>See <a href="https://github.com/davidheineman/adversarial-pangram/blob/main/AUTORESEARCH.md">AUTORESEARCH.md</a></p>
+          <p id="sidenote-17"><span class="sn-num">17</span>See <a href="https://github.com/davidheineman/adversarial-pangram/blob/main/AUTORESEARCH.md">AUTORESEARCH.md</a></p>
         </aside>
-        <p>I tried to use autoresearch to improve the resampling method ,<sup><a href="#sidenote-16">16</a></sup> using the extrapolation approach to measure the cost savings to generate text which fools the classifier. I used Claude to propose and implement new approaches, and extrapolated using 30 rounds of rewrites. <a class="ref" href="#fig-methods">Figure&nbsp;A1</a> illustrates these results.</p>
+        <p>I tried to use autoresearch to improve the resampling method ,<sup><a href="#sidenote-17">17</a></sup> using the extrapolation approach to measure the cost savings to generate text which fools the classifier. I used Claude to propose and implement new approaches, and extrapolated using 30 rounds of rewrites. <a class="ref" href="#fig-methods">Figure&nbsp;A1</a> illustrates these results.</p>
       </div>
 
       <figure id="fig-methods-figure" class="figure is-wide">
