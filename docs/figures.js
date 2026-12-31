@@ -388,7 +388,7 @@
     const [promptEl, textEl, statusEl] = side.children;
     const listWrap = document.createElement("div");
     listWrap.className = "viewer2-list";
-    listWrap.innerHTML = `<div class="viewer2-list-head">${EX.length} prompts <span class="sorts"><button type="button" data-k="first">first</button> → <button type="button" data-k="best">best</button> score</span></div>`;
+    listWrap.innerHTML = `<div class="viewer2-list-head">Prompts <span class="sorts"><button type="button" data-k="first">first</button> → <button type="button" data-k="best">best</button> score</span></div>`;
     const list = document.createElement("div");
     list.className = "viewer2-items";
     list.setAttribute("role", "listbox");
@@ -416,8 +416,7 @@
       sortBtns.forEach((b) => {
         const on = b.dataset.k === state.sort.k;
         b.classList.toggle("is-on", on);
-        b.textContent = b.dataset.k + (on ? (state.sort.dir > 0 ? " ↑" : " ↓") : "");
-      });
+              });
     }
     sortBtns.forEach((b) => b.addEventListener("click", () => {
       state.sort = b.dataset.k === state.sort.k ? { k: b.dataset.k, dir: -state.sort.dir } : { k: b.dataset.k, dir: 1 };
@@ -482,24 +481,25 @@
           const i = at(event);
           hovM.style("display", null).attr("x1", x(i)).attr("x2", x(i));
           showTip(`<div class="tip-head">Round ${i}</div>${row(accepted.has(i) ? "proposal (kept)" : "proposal", f3(e.scores[i]), accepted.has(i) ? VERDICT.keep : "#c9c8c2")}${row("best", f3(best[i]), COLOR.best)}`, event);
-          show(i);
+          show(i, true);
         })
         .on("mouseleave", () => { hovM.style("display", "none"); hideTip(); show(state.pinned); })
-        .on("click", (event) => { state.pinned = at(event); show(state.pinned); });
+        .on("click", (event) => { state.pinned = at(event); show(state.pinned, true); });
       if (state.pinned == null) state.pinned = n;
       C = { n, steps, best, accepted, pinM, dots, x };
       show(state.pinned);
     }
 
     // the best answer as of round r: kept prefix in black, the text written at that rewrite in green
-    function show(r) {
+    // hovering: the kept prefix in black and that rewrite's new text in green; otherwise plain text
+    function show(r, hovering = false) {
       const { steps, best, pinM, dots, x } = C;
       pinM.attr("x1", x(state.pinned)).attr("x2", x(state.pinned));
       let k = 0;
       while (k + 1 < steps.length && steps[k + 1].r <= r) k++;
       const s = steps[k];
       dots.attr("r", (d) => (d.r === s.r ? 5 : 3.6));
-      setText(s.kept, s.added, s.r === 0 ? null : VERDICT.keep);
+      setText(s.kept, s.added, hovering && s.r > 0 ? VERDICT.keep : null);
       statusEl.innerHTML = `<span class="replay-round">Round ${r}</span>OpenPangram score: ${f2(best[r])}`;
     }
     select();

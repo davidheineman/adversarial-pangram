@@ -499,6 +499,7 @@ a { color: inherit; }
 @media (max-width: 880px) { .viewer2 { grid-template-columns: minmax(0, 1fr); gap: 20px; } }
 .text-table tr.no-rule td { border-bottom: 0; }
 .viewer2-list-head .sorts button { padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; text-decoration: underline dotted #b9b8b1; text-underline-offset: 3px; }
-.viewer2-list-head .sorts button:hover, .viewer2-list-head .sorts button.is-on { color: #000; font-weight: 600; }
+.viewer2-list-head .sorts button:hover { color: #000; }
+.viewer2-list-head .sorts button.is-on { color: #000; font-weight: 700; text-decoration: none; }
 .text-table.is-compact td { padding: 3px 8px; border-bottom: 0; }
 .text-table.is-compact tbody tr:first-child td { padding-top: 7px; }
