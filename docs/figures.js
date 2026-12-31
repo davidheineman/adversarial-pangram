@@ -561,7 +561,7 @@
     const Q = D.quest;
     const n = Q.best.length - 1;
     const H = HU.openpangram.mean;
-    const F = powerFit(Q.best, 100);
+    const F = powerFit(Q.best, 100, 10);
     const predCross = F.reach(H);
     const obsCross = Q.best.findIndex((v) => v < H);
     const { main, width } = withLegendRight(el, 880, [
@@ -572,17 +572,17 @@
     const m = { top: 56, right: 16, bottom: 46, left: 50 };
     const { g, iw, ih } = frame(main, width, 340, m);
     const horizon = Math.max(predCross, n) * 1.25;
-    const x = d3.scaleLog().domain([5, horizon]).range([0, iw]);
+    const x = d3.scaleLog().domain([10, horizon]).range([0, iw]);
     const y = d3.scaleLog().domain([0.07, 1]).range([ih, 0]);
-    const ticks = [5, 10, 20, 50, 100, 200, 500, 1000, 2000, 5000].filter((v) => v < horizon);
+    const ticks = [10, 20, 50, 100, 200, 500, 1000, 2000, 5000].filter((v) => v < horizon);
     axes(g, x, y, iw, ih, { xTicks: ticks, xFormat: logTick, yTicks: [0.07, 0.1, 0.2, 0.3, 0.5, 0.7, 1], yFormat: d3.format("~g"), xLabel: "rounds of rewrites (log scale)", yLabel: "OpenPangram score (log scale)" });
     const topTicks = iw < 420 ? ticks.filter((v) => v !== 500 && v !== 20) : ticks; // room for the wider spend labels
     topAxis(g, x, topTicks, topTicks.map((v) => (v <= n ? usd(Q.spend[v]) : `~${usd(spendAt(Q.spend, v))}`)), iw, "Tinker spend");
 
     humanRule(g, iw, y, H, "", "#8a8a83");
     const ln = d3.line().x((d) => x(d[0])).y((d) => y(d[1]));
-    g.append("path").attr("d", ln(fitPath(F, 5, horizon))).attr("fill", "none").attr("stroke", COLOR.fit100).attr("stroke-width", 1.8).attr("stroke-dasharray", "2 3");
-    g.append("path").attr("d", ln(d3.range(5, n + 1).map((i) => [i, Q.best[i]]))).attr("fill", "none").attr("stroke", COLOR.best).attr("stroke-width", 2.4);
+    g.append("path").attr("d", ln(fitPath(F, 10, horizon))).attr("fill", "none").attr("stroke", COLOR.fit100).attr("stroke-width", 1.8).attr("stroke-dasharray", "2 3");
+    g.append("path").attr("d", ln(d3.range(10, n + 1).map((i) => [i, Q.best[i]]))).attr("fill", "none").attr("stroke", COLOR.best).attr("stroke-width", 2.4);
     g.append("line").attr("x1", x(100)).attr("x2", x(100)).attr("y1", 0).attr("y2", ih).attr("stroke", "#c9c8c2").attr("stroke-dasharray", "3 3");
     g.append("text").attr("x", x(100) - 4).attr("y", 12).attr("text-anchor", "end").attr("fill", "#8a8a83").style("font", "11.5px var(--font-sans)").text("fit ends");
 
@@ -603,7 +603,7 @@
     handNote(g, `prediction: ${comma(Math.round(predCross))}\nrewrites (~${usd(spendAt(Q.spend, predCross))})`,
       narrow ? [x(predCross), y(0.2)] : [x(predCross) * 0.97, y(0.2)], [x(predCross), y(H) - 6], "middle", 0.1);
     hover(g, iw, ih, x, (i) => [{ v: Q.best[i], c: COLOR.best }, { v: F.at(i), c: COLOR.fit100 }], y,
-      (i) => `<div class="tip-head">Round ${i}</div>${row("observed", f3(Q.best[i]), COLOR.best)}${row("fit", f3(F.at(i)), COLOR.fit100)}${row("spend", usd(Q.spend[i]))}`, [5, n]);
+      (i) => `<div class="tip-head">Round ${i}</div>${row("observed", f3(Q.best[i]), COLOR.best)}${row("fit", f3(F.at(i)), COLOR.fit100)}${row("spend", usd(Q.spend[i]))}`, [10, n]);
   }
 
   /* ---------- Figure 6: rewrite methods (appendix) ---------- */
@@ -628,8 +628,8 @@
     const { iw, ih } = f;
     const horizon = d3.max(M, (d) => d.cross) * 1.15;
     const x = d3.scaleLog().domain([5, horizon]).range([0, iw]);
-    const y = d3.scaleLog().domain([0.035, 1]).range([ih, 0]);
-    axes(g, x, y, iw, ih, { xTicks: [5, 10, 20, 50, 100, 200, 500, 1000, 2000, 5000, 10000, 20000].filter((v) => v < horizon), xFormat: logTick, yTicks: [0.05, 0.1, 0.2, 0.3, 0.5, 0.7, 1], yFormat: d3.format("~g"), xLabel: "rounds of rewrites (log scale)", yLabel: "OpenPangram score (log scale)" });
+    const y = d3.scaleLog().domain([0.1, 1]).range([ih, 0]);
+    axes(g, x, y, iw, ih, { xTicks: [5, 10, 20, 50, 100, 200, 500, 1000, 2000, 5000, 10000, 20000].filter((v) => v < horizon), xFormat: logTick, yTicks: [0.1, 0.2, 0.3, 0.5, 0.7, 1], yFormat: d3.format("~g"), xLabel: "rounds of rewrites (log scale)", yLabel: "OpenPangram score (log scale)" });
     humanRule(g, iw, y, H, "", "#8a8a83");
     const ln = d3.line().x((d) => x(d[0])).y((d) => y(d[1]));
 
@@ -641,7 +641,7 @@
       s.append("circle").attr("cx", x(30)).attr("cy", y(d.best[30])).attr("r", 2.4).attr("fill", c);
       s.append("circle").attr("cx", x(d.cross)).attr("cy", y(H)).attr("r", 3.2).attr("fill", c);
     }
-    // Spend labels: a staircase below the human line, each tied to its point by a thin leader.
+    // Spend labels: a staircase above the human line, each tied to its point by a thin leader.
     const LH = 15, placed = [];
     for (const d of [...M].sort((a, b) => b.cross - a.cross)) {
       const c = METHOD_COLOR[d.key], px = x(d.cross);
@@ -654,9 +654,9 @@
                                 (q.lv < lv && px >= q.x0 - 2 && px <= q.x1 + 2) ||
                                 (q.lv >= lv && q.px >= x0 - 2 && q.px <= x1 + 2))) lv++;
       placed.push({ lv, px, x0, x1 });
-      const ty = y(H) + 18 + LH * lv;
+      const ty = y(H) - 16 - LH * lv;
       t.attr("y", ty);
-      s.append("line").attr("x1", px).attr("x2", px).attr("y1", y(H) + 4).attr("y2", ty - 10)
+      s.append("line").attr("x1", px).attr("x2", px).attr("y1", y(H) - 4).attr("y2", ty - 9)
         .attr("stroke", c).attr("stroke-width", 0.8);
     }
     apply();
@@ -741,19 +741,19 @@
     const { main, width } = withLegendRight(el, 840, [...series, { label: "human text", color: "#8a8a83", dash: true }]);
     const m = { top: 14, right: 16, bottom: 46, left: 50 };
     const { g, iw, ih } = frame(main, width, 270, m);
-    const x = d3.scaleLog().domain([1, n]).range([0, iw]);
+    const x = d3.scaleLog().domain([10, n]).range([0, iw]);
     const y = d3.scaleLinear().domain([0, 1]).range([ih, 0]);
-    const xTicks = (iw < 420 ? [1, 10, 100, 1000] : [1, 2, 5, 10, 20, 50, 100, 200, 500, 1000, 2000]).filter((v) => v <= n);
+    const xTicks = (iw < 420 ? [10, 100, 1000] : [10, 20, 50, 100, 200, 500, 1000, 2000]).filter((v) => v <= n);
     axes(g, x, y, iw, ih, { yFormat: d3.format(".1f"), yCount: 6, xTicks, xFormat: logTick, xLabel: "rounds of rewrites (log scale)", yLabel: "detector score" });
     // each detector's mean on human-written text, in its color (labeled in the legend)
     for (const s of series) humanRule(g, iw, y, s.human, "", s.color);
     for (const s of series) {
-      g.append("path").attr("d", d3.line().x((_, i) => x(i + 1)).y((v) => y(v))(s.v.slice(1))).attr("fill", "none").attr("stroke", s.color).attr("stroke-width", 2.4);
+      g.append("path").attr("d", d3.line().x((_, i) => x(i + 10)).y((v) => y(v))(s.v.slice(10))).attr("fill", "none").attr("stroke", s.color).attr("stroke-width", 2.4);
     }
     const at = (s, i) => (i < s.v.length ? s : null);
     hover(g, iw, ih, x, (i) => series.filter((s) => at(s, i)).map((s) => ({ v: s.v[i], c: s.color })), y,
       (i) => `<div class="tip-head">Round ${i}</div>${series.filter((s) => at(s, i)).map((s) => row(s.label, f3(s.v[i]), s.color)).join("")}` +
-        series.filter((s) => at(s, i)).map((s) => row(`spend, ${s.label}${s === series[2] ? " (generation)" : ""}`, usd(s.spend[i]))).join(""), [1, n]);
+        series.filter((s) => at(s, i)).map((s) => row(`spend, ${s.label}${s === series[2] ? " (generation)" : ""}`, usd(s.spend[i]))).join(""), [10, n]);
   }
 
   /* ---------- mount ---------- */

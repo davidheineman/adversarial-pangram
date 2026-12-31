@@ -1,5 +1,5 @@
 # Site source lives in Overleaf: `make pull` (Overleaf -> paper/ -> docs/index.html), `make push` (paper/ -> Overleaf).
-# Set OVERLEAF_PROJECT (project ID) and OVERLEAF_TOKEN (git token) in the environment.
+# Overleaf project: https://www.overleaf.com/project/6b36ad6c75e6ed117c31a51d (OVERLEAF_TOKEN in the environment skips the password prompt).
 
 .PHONY: site pdf figures watch clean pull push
 

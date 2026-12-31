@@ -5,7 +5,7 @@
 # Auth: Overleaf git token as the password for user "git". If $OVERLEAF_TOKEN is set it is used without a prompt.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-REMOTE=https://git.overleaf.com/${OVERLEAF_PROJECT:-OVERLEAF_PROJECT_ID}
+REMOTE=https://git.overleaf.com/${OVERLEAF_PROJECT:-6b36ad6c75e6ed117c31a51d}
 CLONE=.overleaf
 if [ -n "${OVERLEAF_TOKEN:-}" ]; then
   export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=credential.helper
