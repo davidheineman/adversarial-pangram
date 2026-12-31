@@ -517,15 +517,13 @@
     const Q = D.quest;
     const n = Q.best.length - 1;
     const F100 = Q.fits["100"];
-    const FN = Q.fits[String(n)];
     const { main, width } = withLegendRight(el, 880, [
       { key: "obs", label: "Observed", color: COLOR.best },
       { key: "f100", label: "Fit to first 100", color: COLOR.fit100, dash: true },
-      { key: "fN", label: `Fit to first ${n}`, color: COLOR.fit200, dash: true },
     ]);
     const m = { top: 56, right: 16, bottom: 46, left: 50 };
     const { g, iw, ih } = frame(main, width, 340, m);
-    const horizon = Math.max(F100.zero, FN.zero) * 1.12;
+    const horizon = F100.zero * 1.15;
     const x = d3.scaleLog().domain([5, horizon]).range([0, iw]);
     const y = d3.scaleLinear().domain([0, 0.8]).range([ih, 0]);
     const ticks = [5, 10, 20, 50, 100, 200, 500, 1000].filter((v) => v < horizon);
@@ -534,20 +532,28 @@
     const xs5 = d3.range(5, n + 1), mx = d3.mean(xs5), my = d3.mean(xs5, (i) => Q.spend[i]);
     const marginal = d3.sum(xs5, (i) => (i - mx) * (Q.spend[i] - my)) / d3.sum(xs5, (i) => (i - mx) ** 2);
     const spendAt = (v) => (v <= n ? usd(Q.spend[v]) : `~${usd(Q.spend[n] + marginal * (v - n))}`);
-    topAxis(g, x, ticks, ticks.map(spendAt), iw, "Tinker spend");
+    const topTicks = iw < 420 ? ticks.filter((v) => v !== 500) : ticks; // room for the wider spend labels
+    topAxis(g, x, topTicks, topTicks.map(spendAt), iw, "Tinker spend");
 
     const ln = d3.line().x((d) => x(d[0])).y((d) => y(d[1]));
     g.append("path").attr("d", ln(fitLine(F100, 100))).attr("fill", "none").attr("stroke", COLOR.fit100).attr("stroke-width", 1.8).attr("stroke-dasharray", "2 3");
-    g.append("path").attr("d", ln(fitLine(FN, n))).attr("fill", "none").attr("stroke", COLOR.fit200).attr("stroke-width", 1.8).attr("stroke-dasharray", "6 4");
     g.append("path").attr("d", ln(d3.range(5, n + 1).map((i) => [i, Q.best[i]]))).attr("fill", "none").attr("stroke", COLOR.best).attr("stroke-width", 2.4);
-    for (const [f, c] of [[F100, COLOR.fit100], [FN, COLOR.fit200]]) g.append("circle").attr("cx", x(f.zero)).attr("cy", y(0)).attr("r", 3.5).attr("fill", c);
+    g.append("circle").attr("cx", x(F100.zero)).attr("cy", y(0)).attr("r", 3.5).attr("fill", COLOR.fit100);
+
+    // the fit to the first 100 rounds vs what rounds 101-200 actually did
+    const obs = Q.best[n], pred = F100.y_end + F100.slope * Math.log(n / F100.end);
+    const err = Math.abs(pred - obs) / obs;
+    g.append("line").attr("x1", x(n)).attr("x2", x(n)).attr("y1", y(obs)).attr("y2", y(pred)).attr("stroke", "#45453f").attr("stroke-width", 1);
+    g.append("circle").attr("cx", x(n)).attr("cy", y(obs)).attr("r", 3).attr("fill", COLOR.best);
+    g.append("circle").attr("cx", x(n)).attr("cy", y(pred)).attr("r", 3).attr("fill", COLOR.fit100);
     const narrowNote = iw < 420;
-    handNote(g, `fit to first ${n}:\n~${usd(FN.zero_spend)} at ${comma(Math.round(FN.zero))} rounds`,
-      narrowNote ? [x(500), y(0.42)] : [x(650), y(0.36)], [x(FN.zero), y(0) - 7], "middle", -0.18);
-    handNote(g, `fit to first 100:\n~${usd(F100.zero_spend)} at ${comma(Math.round(F100.zero))} rounds`,
+    const e = d3.format(".1%")(err);
+    handNote(g, narrowNote ? `at ${n} rewrites:\n${f3(obs)} observed vs. ${f3(pred)}\npredicted (${e} error)` : `at ${n} rewrites: ${f3(obs)} observed\nvs. ${f3(pred)} predicted (${e} error)`,
+      narrowNote ? [x(260), y(0.6)] : [x(230), y(0.47)], [x(n) + 4, y((obs + pred) / 2) - 6], "middle", -0.15);
+    handNote(g, `prediction: ${comma(Math.round(F100.zero))} rewrites\n(~${usd(F100.zero_spend)})`,
       narrowNote ? [x(40), y(0.14)] : [x(95), y(0.13)], [x(F100.zero) - 4, y(0) - 5], "middle", -0.06);
     hover(g, iw, ih, x, (i) => [{ v: Q.best[i], c: COLOR.best }], y,
-      (i) => `<div class="tip-head">Round ${i}</div>${row("Current", f3(Q.best[i]), COLOR.best)}${row("Spend", usd(Q.spend[i]))}`, [5, n]);
+      (i) => `<div class="tip-head">Round ${i}</div>${row("score", f3(Q.best[i]), COLOR.best)}${row("spend", usd(Q.spend[i]))}`, [5, n]);
   }
 
   /* ---------- Figure 6 + table: rewrite methods (appendix) ---------- */
