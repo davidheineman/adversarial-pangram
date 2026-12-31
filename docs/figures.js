@@ -2,10 +2,11 @@
 (() => {
   const D = window.SITE_DATA;
   const EX = window.EXAMPLES;
+  EX.forEach((e) => { e.scores = e.scores.map((v) => v / 1000); }); // stored in thousandths
   const RP = window.REPLAY;
   const HU = window.HUMAN; // mean scores of human-written Dolly answers (.plotting/score_human.py)
 
-  const COLOR = { best: "#E9A23B", fit100: "#686862", fit200: "#3295B2", anagram: "#9873B9" };
+  const COLOR = { best: "#E9A23B", fit100: "#686862", idealens: "#3295B2", anagram: "#9873B9" };
   const METHOD_COLOR = {
     quest: "#E9A23B", restart: "#3295B2", sentence: "#64A68A",
     branch: "#C94F60", early: "#9873B9", "branch-restart": "#8C6D4F",
@@ -139,11 +140,12 @@
   }
 
   const widthOf = (el, max) => Math.min(max, el.clientWidth || max);
-  // dashed reference line for human-written text, labeled at its right end
-  function humanRule(g, iw, y, v, label = "human text", color = "#686862") {
+  const roundTicks = (n, narrow) => d3.range(0, n + 1, n > 400 ? (narrow ? 500 : 200) : narrow ? 100 : 50);
+  // dashed reference line for human-written text, labeled at its left end (where the curves are still high)
+  function humanRule(g, iw, y, v, label = "human text", color = "#686862", labelY = null) {
     g.append("line").attr("x1", 0).attr("x2", iw).attr("y1", y(v)).attr("y2", y(v))
       .attr("stroke", color).attr("stroke-width", 1.2).attr("stroke-dasharray", "5 4");
-    g.append("text").attr("x", iw - 2).attr("y", y(v) - 5).attr("text-anchor", "end")
+    g.append("text").attr("x", 6).attr("y", labelY ?? y(v) - 5).attr("text-anchor", "start")
       .attr("fill", color).style("font", "11.5px var(--font-sans)").text(label);
   }
 
@@ -215,6 +217,11 @@
         P.bestScore.push(bs);
       });
       prompt.textContent = P.q;
+      // past the replayed rounds: the best answer so far, rebuilt from the accepted rewrites in examples.js
+      const ex = EX.find((e) => e.row === P.row);
+      let words = [];
+      P.bestAt = ex.steps.map((s) => { words = words.slice(0, s.p).concat(s.t ? s.t.split(" ") : []); return { r: s.r, s: s.s, words }; });
+      P.tokPerWord = d3.mean(P.steps, (s, i) => s.k[2] / P.words[i].length);
       const axisMax = Math.ceil(d3.max(P.steps, (s) => s.k[2]) / 50) * 50;
 
       svgHolder.innerHTML = "";
@@ -259,12 +266,12 @@
     }
 
     // words: text to show; cut/shown in words; cutTok/shownTok in tokens for the bar
-    function draw({ words, cut, shown, cutTok, shownTok, verdict, before, after, r }) {
+    function draw({ words, cut, shown, cutTok, shownTok, verdict, before, after, r, noCut }) {
       const color = verdict == null ? null : verdict ? VERDICT.keep : VERDICT.reject;
       setText(words, cut, shown, color);
       bar.kept.attr("x", 0).attr("width", x(cutTok));
       bar.added.attr("x", x(cutTok)).attr("width", Math.max(0, x(shownTok) - x(cutTok))).attr("fill", color || VERDICT.bar);
-      cutG.style("display", r === 0 ? "none" : null).attr("transform", `translate(${x(cutTok)},0)`);
+      cutG.style("display", r === 0 || noCut ? "none" : null).attr("transform", `translate(${x(cutTok)},0)`);
       cutG.select("text").text(cutTok);
       let s = `OpenPangram score (round ${r}): ${f2(before)}`;
       if (verdict != null) s += ` <span style="color:${color}">&rarr; ${f2(after)} (${verdict ? "accepted" : "rejected"})</span>`;
@@ -275,6 +282,11 @@
     const T_PREFIX = 70, T_STREAM = 250, T_SCORE = 280, T_ROUND = T_PREFIX + T_STREAM + T_SCORE, T_LOOP = 1800;
     // t: ms into round r (Infinity = scored)
     function frameAt(r, t) {
+      if (r >= P.steps.length) {
+        const b = P.bestAt.filter((q) => q.r <= r).at(-1);
+        const tok = Math.min(x.domain()[1], Math.round(b.words.length * P.tokPerWord));
+        return { words: b.words, cut: 0, shown: b.words.length, cutTok: 0, shownTok: tok, verdict: null, before: b.s, r, noCut: true };
+      }
       const s = P.steps[r], w = P.words[r];
       if (r === 0) return { words: w, cut: 0, shown: w.length, cutTok: 0, shownTok: s.k[2], verdict: null, before: s.s, r };
       const base = { cut: s.p, cutTok: s.k[0], before: P.bestScore[r - 1], r };
@@ -338,18 +350,18 @@
     const n = Q.best.length - 1;
     const W = widthOf(el, 560);
     const narrow = W < 420;
-    const m = { top: 40, right: 14, bottom: 46, left: 48 };
+    const m = { top: 40, right: 22, bottom: 46, left: 48 };
     const { g, iw, ih } = frame(el, W, 420, m);
     let lastHover = 0;
     const x = d3.scaleLinear().domain([0, n]).range([0, iw]);
     const y = d3.scaleLinear().domain([0, 1]).range([ih, 0]);
-    axes(g, x, y, iw, ih, { yTicks: d3.range(0, 1.01, 0.2), yFormat: d3.format(".1f"), xTicks: d3.range(0, n + 1, narrow ? 100 : 50), xLabel: "rounds of rewrites", yLabel: "score", title: "OpenPangram score of Inkling 2 Mini generation", titleY: -16 });
+    axes(g, x, y, iw, ih, { yTicks: d3.range(0, 1.01, 0.2), yFormat: d3.format(".1f"), xTicks: roundTicks(n, narrow), xLabel: "rounds of rewrites", yLabel: "score", title: "OpenPangram score of Inkling 2 Mini generation", titleY: -16 });
 
     humanRule(g, iw, y, HU.openpangram.mean);
     g.append("path").attr("d", d3.line().x((_, i) => x(i)).y((v) => y(v))(Q.best)).attr("fill", "none").attr("stroke", COLOR.best).attr("stroke-width", 2.4);
     g.append("circle").attr("cx", x(100)).attr("cy", y(Q.best[100])).attr("r", 3.2).attr("fill", COLOR.best);
     handNote(g, `after 100 rewrites,\nOpenPangram scores ${f2(Q.best[100])}`,
-      [x(100), y(Q.best[100] + 0.2)], [x(100), y(Q.best[100]) - 7], "middle", 0);
+      n > 300 ? [x(100) + 95, y(Q.best[100] + 0.2)] : [x(100), y(Q.best[100] + 0.2)], [x(100) + 2, y(Q.best[100]) - 7], "middle", n > 300 ? 0.2 : 0);
 
     // marker that follows the replay on the right
     const marker = g.append("line").attr("class", "chart-rule").attr("y1", 0).attr("y2", ih).style("stroke", "#c9c8c2");
@@ -466,7 +478,8 @@
         return { ...s, kept, added };
       });
       const accepted = new Set(e.steps.map((s) => s.r));
-      const best = e.scores.map((_, i) => d3.min(e.scores.slice(0, i + 1)));
+      const best = [];
+      e.scores.forEach((v, i) => best.push(i ? Math.min(best[i - 1], v) : v));
 
       plotEl.innerHTML = "";
       const W = widthOf(plotEl, 560);
@@ -474,7 +487,7 @@
       const { g, iw, ih } = frame(plotEl, W, 380, m);
       const x = d3.scaleLinear().domain([0, n]).range([0, iw]);
       const y = d3.scaleLinear().domain([0, 1]).range([ih, 0]);
-      axes(g, x, y, iw, ih, { yTicks: d3.range(0, 1.01, 0.2), yFormat: d3.format(".1f"), xTicks: d3.range(0, n + 1, W < 420 ? 100 : 50), xLabel: "rounds of rewrites", yLabel: "score", title: "OpenPangram score of one prompt", titleY: -16 });
+      axes(g, x, y, iw, ih, { yTicks: d3.range(0, 1.01, 0.2), yFormat: d3.format(".1f"), xTicks: roundTicks(n, W < 420), xLabel: "rounds of rewrites", yLabel: "score", title: "OpenPangram score of one prompt", titleY: -16 });
       g.append("g").selectAll("circle").data(e.scores.map((v, i) => [i, v]).filter(([i]) => !accepted.has(i))).join("circle")
         .attr("cx", (d) => x(d[0])).attr("cy", (d) => y(d[1])).attr("r", 2).attr("fill", "none").attr("stroke", "#c9c8c2");
       g.append("path").attr("d", d3.line().curve(d3.curveStepAfter).x((_, i) => x(i)).y((v) => y(v))(best))
@@ -532,10 +545,10 @@
     ]);
     const m = { top: 56, right: 16, bottom: 46, left: 50 };
     const { g, iw, ih } = frame(main, width, 340, m);
-    const horizon = F100.zero * 1.15;
+    const horizon = Math.max(F100.zero, n) * 1.15;
     const x = d3.scaleLog().domain([5, horizon]).range([0, iw]);
     const y = d3.scaleLinear().domain([0, 0.8]).range([ih, 0]);
-    const ticks = [5, 10, 20, 50, 100, 200, 500, 1000].filter((v) => v < horizon);
+    const ticks = [5, 10, 20, 50, 100, 200, 500, 1000, 2000].filter((v) => v < horizon);
     axes(g, x, y, iw, ih, { xTicks: ticks, xFormat: logTick, yTicks: d3.range(0, 0.81, 0.1), yFormat: d3.format(".1f"), xLabel: "rounds of rewrites (log scale)", yLabel: "OpenPangram score" });
     // past the observed rounds, spend is projected at the average marginal cost (as for the fit labels)
     const xs5 = d3.range(5, n + 1), mx = d3.mean(xs5), my = d3.mean(xs5, (i) => Q.spend[i]);
@@ -549,16 +562,22 @@
     g.append("path").attr("d", ln(d3.range(5, n + 1).map((i) => [i, Q.best[i]]))).attr("fill", "none").attr("stroke", COLOR.best).attr("stroke-width", 2.4);
     g.append("circle").attr("cx", x(F100.zero)).attr("cy", y(0)).attr("r", 3.5).attr("fill", COLOR.fit100);
 
-    // the fit to the first 100 rounds vs what rounds 101-200 actually did
-    const obs = Q.best[n], pred = F100.y_end + F100.slope * Math.log(n / F100.end);
+    // the fit to the first 100 rounds vs what round 200 actually did
+    const G = 200;
+    const obs = Q.best[G], pred = F100.y_end + F100.slope * Math.log(G / F100.end);
     const err = Math.abs(pred - obs) / obs;
-    g.append("line").attr("x1", x(n)).attr("x2", x(n)).attr("y1", y(obs)).attr("y2", y(pred)).attr("stroke", "#45453f").attr("stroke-width", 1);
-    g.append("circle").attr("cx", x(n)).attr("cy", y(obs)).attr("r", 3).attr("fill", COLOR.best);
-    g.append("circle").attr("cx", x(n)).attr("cy", y(pred)).attr("r", 3).attr("fill", COLOR.fit100);
+    g.append("line").attr("x1", x(G)).attr("x2", x(G)).attr("y1", y(obs)).attr("y2", y(pred)).attr("stroke", "#45453f").attr("stroke-width", 1);
+    g.append("circle").attr("cx", x(G)).attr("cy", y(obs)).attr("r", 3).attr("fill", COLOR.best);
+    g.append("circle").attr("cx", x(G)).attr("cy", y(pred)).attr("r", 3).attr("fill", COLOR.fit100);
     const narrowNote = iw < 420;
     const e = d3.format(".1%")(err);
-    handNote(g, narrowNote ? `at ${n} rewrites:\n${f3(obs)} observed vs. ${f3(pred)}\npredicted (${e} error)` : `at ${n} rewrites: ${f3(obs)} observed\nvs. ${f3(pred)} predicted (${e} error)`,
-      narrowNote ? [x(260), y(0.6)] : [x(230), y(0.47)], [x(n) + 4, y((obs + pred) / 2) - 6], "middle", -0.15);
+    handNote(g, narrowNote ? `at ${G} rewrites:\n${f3(obs)} observed vs. ${f3(pred)}\npredicted (${e} error)` : `at ${G} rewrites: ${f3(obs)} observed\nvs. ${f3(pred)} predicted (${e} error)`,
+      narrowNote ? [x(110), y(0.6)] : [x(110), y(0.5)], [x(G) - 3, y((obs + pred) / 2) - 8], "middle", -0.15);
+    if (n > G) {
+      g.append("circle").attr("cx", x(n)).attr("cy", y(Q.best[n])).attr("r", 3).attr("fill", COLOR.best);
+      handNote(g, `after ${comma(n)} rewrites (${usd(Q.spend[n])}):\nstill ${f3(Q.best[n])}`,
+        narrowNote ? [x(500), y(0.36)] : [x(560), y(0.32)], [x(n), y(Q.best[n]) - 7], "middle", 0.1);
+    }
     handNote(g, `prediction: ${comma(Math.round(F100.zero))} rewrites\n(~${usd(F100.zero_spend)})`,
       narrowNote ? [x(40), y(0.14)] : [x(95), y(0.13)], [x(F100.zero) - 4, y(0) - 5], "middle", -0.06);
     hover(g, iw, ih, x, (i) => [{ v: Q.best[i], c: COLOR.best }], y,
@@ -696,25 +715,28 @@
 
   /* ---------- Figure 5: Anagram ---------- */
   function figAnagram(el) {
-    const A = D.anagram;
-    const Q = D.quest;
-    const n = A.best.length - 1;
+    const A = D.anagram, Q = D.quest, I = D.idealens;
     const series = [
-      { label: "OpenPangram", color: COLOR.best, v: Q.best.slice(0, n + 1), spend: Q.spend, human: HU.openpangram.mean },
+      { label: "OpenPangram", color: COLOR.best, v: Q.best, spend: Q.spend, human: HU.openpangram.mean },
       { label: "Anagram", color: COLOR.anagram, v: A.best, spend: A.spend, human: HU.anagram.mean },
+      { label: "IdeaLens 2", color: COLOR.idealens, v: I.best, spend: I.spend, human: HU.idealens.mean },
     ];
-    const { main, width } = withLegendRight(el, 840, series);
+    const n = d3.max(series, (s) => s.v.length - 1);
+    const { main, width } = withLegendRight(el, 840, [...series, { label: "human text", color: "#8a8a83", dash: true }]);
     const m = { top: 14, right: 16, bottom: 46, left: 50 };
     const { g, iw, ih } = frame(main, width, 270, m);
     const x = d3.scaleLinear().domain([0, n]).range([0, iw]);
-    const y = d3.scaleLinear().domain(d3.extent(series.flatMap((s) => [...s.v, s.human]))).nice().range([ih, 0]);
-    axes(g, x, y, iw, ih, { yFormat: d3.format(".1f"), yCount: 6, xLabel: "rounds of rewrites", yLabel: "detector score" });
-    for (const s of series) humanRule(g, iw, y, s.human, `human text (${s.label})`, s.color);
+    const y = d3.scaleLinear().domain([0, 1]).range([ih, 0]);
+    axes(g, x, y, iw, ih, { yFormat: d3.format(".1f"), yCount: 6, xTicks: roundTicks(n, iw < 420), xLabel: "rounds of rewrites", yLabel: "detector score" });
+    // each detector's mean on human-written text, in its color (labeled in the legend)
+    for (const s of series) humanRule(g, iw, y, s.human, "", s.color);
     for (const s of series) {
       g.append("path").attr("d", d3.line().x((_, i) => x(i)).y((v) => y(v))(s.v)).attr("fill", "none").attr("stroke", s.color).attr("stroke-width", 2.4);
     }
-    hover(g, iw, ih, x, (i) => series.map((s) => ({ v: s.v[i], c: s.color })), y,
-      (i) => `<div class="tip-head">Round ${i}</div>${series.map((s) => row(s.label, f3(s.v[i]), s.color)).join("")}${series.map((s) => row(`Spend, ${s.label}`, usd(s.spend[i]))).join("")}`, [0, n]);
+    const at = (s, i) => (i < s.v.length ? s : null);
+    hover(g, iw, ih, x, (i) => series.filter((s) => at(s, i)).map((s) => ({ v: s.v[i], c: s.color })), y,
+      (i) => `<div class="tip-head">Round ${i}</div>${series.filter((s) => at(s, i)).map((s) => row(s.label, f3(s.v[i]), s.color)).join("")}` +
+        series.filter((s) => at(s, i)).map((s) => row(`spend, ${s.label}${s === series[2] ? " (generation)" : ""}`, usd(s.spend[i]))).join(""), [0, n]);
   }
 
   /* ---------- mount ---------- */

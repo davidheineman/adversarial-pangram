@@ -8,6 +8,7 @@ import csv
 import json
 import math
 import re
+from bisect import bisect_right
 from itertools import accumulate
 from pathlib import Path
 from statistics import mean
@@ -69,15 +70,23 @@ def projected_spend(spend, crossing, start=FIT_START):
     return spend[-1] + max(0, marginal) * (crossing - (len(spend) - 1))
 
 
-def score_csv(path):
-    with path.open() as f:
-        rows = list(csv.DictReader(f))
-    cost0 = float(rows[0]["estimated_cost_usd"])
-    return {
-        "proposal": [r(x["mean_proposal_score"]) for x in rows],
-        "best": [r(x["mean_best_so_far"]) for x in rows],
-        "spend": [r(float(x["estimated_cost_usd"]) - cost0) for x in rows],
-    }
+def run_curve(directory, cap=None):
+    """Mean best-so-far and mean proposal score per round over all prompts, and Tinker generation spend
+    at the time the last prompt finished each round (as in src/results/live_report.py)."""
+    runs = load_runs(directory)
+    assert len(runs) == 128, (directory, len(runs))
+    depth = min(len(scored) for _, scored in runs)
+    if cap is not None:
+        depth = min(depth, cap + 1)
+    runs = [(p, scored[:depth]) for p, scored in runs]  # a run still in progress: only rounds every prompt has
+    usage = sorted(read_jsonl(directory / "outputs" / "usage.jsonl"), key=lambda u: u["at"])
+    times = [u["at"] for u in usage]
+    spend = [0, *accumulate((u["prompt_tokens"] * .15 + u["completion_tokens"] * .50) / 1_000_000 for u in usage)]
+    costs = [spend[bisect_right(times, max(scored[i]["at"] for _, scored in runs))] for i in range(depth)]
+    best = [mean(col) for col in zip(*best_curves(runs, depth - 1))]
+    proposal = [mean(scored[i]["result"]["score"] for _, scored in runs) for i in range(depth)]
+    return {"proposal": [r(x) for x in proposal], "best": [r(x) for x in best],
+            "spend": [r(c - costs[0]) for c in costs]}, runs
 
 
 def trajectories(runs):
@@ -95,7 +104,8 @@ def trajectories(runs):
             steps.append({"r": i, "s": r(e["result"]["score"]), "p": p, "t": " ".join(words[p:])})
             parent = words
         out.append({"row": prompt["row"], "q": prompt["instruction"],
-                    "scores": [r(e["result"]["score"], 4) for e in scored], "steps": steps})
+                    "scores": [round(e["result"]["score"] * 1000) for e in scored],  # thousandths, to keep the file small
+                    "steps": steps})
     return out
 
 
@@ -106,7 +116,7 @@ PLANNING = re.compile(r"\bNeed (final|check|count|to answer|correction|code|to b
 
 def planning_counts(runs):
     out = {}
-    for depth in (0, 200):
+    for depth in (0, 200, len(runs[0][1]) - 1):
         rows = []
         for _, scored in runs:
             kept = [e for e in scored[: depth + 1] if e["accepted"]][-1]
@@ -118,6 +128,7 @@ def planning_counts(runs):
 
 
 REPLAY_ROWS = (242, 228, 345)  # the README's fruit salad, steak and renewable energy prompts
+REPLAY_ROUNDS = 200  # every proposal for these rounds; past them the page shows the best answer (examples.js)
 
 
 def token_counter(repo):
@@ -138,7 +149,7 @@ def replays(runs, count):
         if prompt["row"] not in REPLAY_ROWS:
             continue
         steps, best = [], None
-        for e in scored:
+        for e in scored[: REPLAY_ROUNDS + 1]:
             words = e["text"].split()
             p = e["prefix_words"] if best is not None and words[: e["prefix_words"]] == best[: e["prefix_words"]] else 0
             mid = round((len(words) + p) / 2)
@@ -153,13 +164,13 @@ def replays(runs, count):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--repo", type=Path, default=Path("."))
-    repo = ap.parse_args().repo.resolve()
+    ap.add_argument("--rounds", type=int, help="cap the main OpenPangram run at this many rounds")
+    args = ap.parse_args()
+    repo = args.repo.resolve()
     res = repo / "results"
 
     # QUEST on OpenPangram, 128 Alpaca prompts, 200 rewrites
-    quest = score_csv(res / "tinker-alpaca-128" / "rewrite-scores.csv")
-    runs = load_runs(res / "tinker-alpaca-128")
-    assert len(runs) == 128
+    quest, runs = run_curve(res / "tinker-alpaca-128", args.rounds)
     best = [mean(col) for col in zip(*best_curves(runs))]
     fits = {}
     for end in (100, len(best) - 1):
@@ -189,7 +200,12 @@ def main():
         })
 
     # Anagram detector, same generator and prompts
-    anagram = score_csv(res / "anagram-inkling-128" / "rewrite-scores.csv")
+    anagram, _ = run_curve(res / "anagram-inkling-128")
+
+    # IdeaLens 2 (prose score), same generator and prompts. Its scoring calls run on Tinker too; their
+    # prompt tokens are counted here (two calls per score), but Tinker does not publish the price.
+    idealens, iruns = run_curve(res / "idealens2-inkling-128")
+    idealens["detector_tokens"] = sum(2 * (e["result"]["tokens"] + 2) for _, scored in iruns for e in scored)
 
     # DPO (Inkling 2 Mini on the resampling pairs)
     dpo = {}
@@ -204,7 +220,7 @@ def main():
         }
 
     OUT.mkdir(parents=True, exist_ok=True)
-    site = {"quest": quest, "methods": methods, "anagram": anagram, "dpo": dpo}
+    site = {"quest": quest, "methods": methods, "anagram": anagram, "idealens": idealens, "dpo": dpo}
     (OUT / "replay.js").write_text("window.REPLAY = " + json.dumps(replays(runs, token_counter(repo)), ensure_ascii=False, separators=(",", ":")) + ";\n")
     (OUT / "site-data.js").write_text("window.SITE_DATA = " + json.dumps(site, separators=(",", ":")) + ";\n")
     (OUT / "examples.js").write_text("window.EXAMPLES = " + json.dumps(trajectories(runs), ensure_ascii=False, separators=(",", ":")) + ";\n")

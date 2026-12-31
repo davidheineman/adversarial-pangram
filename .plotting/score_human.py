@@ -6,7 +6,7 @@ and responses of 100-300 words, close to the generations in this project (55-358
 median 190). Writes docs/data/human.js (summary) and .plotting/human-dolly-scores.json.
 
 Run from the main branch checkout (it needs src/editlens.py and src/anagram.py):
-  uv run --with mwparserfromhell --with markdown-it-py --with fasttext-wheel --with "numpy<2" \
+  uv run --with mwparserfromhell --with markdown-it-py --with fasttext-wheel --with "numpy<2" --with tml-renderers \
     python <pages>/.plotting/score_human.py --repo . --work /tmp/dolly
 """
 import argparse, json, statistics, sys, urllib.request
@@ -44,14 +44,25 @@ else:
         r["anagram"] = out.get("score")
         r["anagram_status"] = out.get("reason", "assessed")
     json.dump(keep, open(scored, "w"))
+if any("idealens" not in r for r in keep):
+    # IdeaLens 2 runs on Tinker (see src/idealens.py); needs `uv run --with tml-renderers`
+    from concurrent.futures import ThreadPoolExecutor
+    sys.path.insert(0, str(Path(args.repo).resolve() / "src"))
+    from idealens import IdeaLens
+    il = IdeaLens()
+    with ThreadPoolExecutor(32) as ex:
+        for r, out in zip(keep, ex.map(lambda r: il(r["response"]), keep)):
+            r["idealens"], r["idealens_ideas"] = out["score"], out["ideas"]
+    json.dump(keep, open(scored, "w"))
 
 def summary(key):
     v = [r[key] for r in keep if r.get(key) is not None]
     return {"n": len(v), "mean": round(statistics.mean(v), 4), "median": round(statistics.median(v), 4)}
 
 out = {"source": "databricks/databricks-dolly-15k", "categories": list(CATEGORIES), "words": [100, 300],
-       "n": len(keep), "openpangram": summary("openpangram"), "anagram": summary("anagram")}
+       "n": len(keep), "openpangram": summary("openpangram"), "anagram": summary("anagram"),
+       "idealens": summary("idealens")}
 (PAGES / "docs/data/human.js").write_text("window.HUMAN = " + json.dumps(out) + ";\n")
-json.dump([{k: r.get(k) for k in ("i", "category", "openpangram", "anagram")} for r in keep],
+json.dump([{k: r.get(k) for k in ("i", "category", "openpangram", "anagram", "idealens")} for r in keep],
           open(PAGES / ".plotting/human-dolly-scores.json", "w"))
 print(json.dumps(out, indent=1))
