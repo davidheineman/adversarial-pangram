@@ -400,11 +400,19 @@
   ];
   function tblExamples(el) {
     let h = `<table class="text-table"><thead><tr><th>Round</th><th>Score</th><th>Generation</th></tr></thead><tbody>`;
-    for (const ex of D.examples_table || README_EXAMPLES) {  // first answer and best after the full run (.plotting/update_examples.py)
+    // first two sentences of each answer; "more" expands both answers of that prompt
+    const lead = (t) => { const m = t.match(/^(?:.+?[.!?]["”’)]?(?:\s+|$)){1,2}/); return m ? m[0].trim() : t; };
+    (D.examples_table || README_EXAMPLES).forEach((ex, g) => {  // first answer and best after the full run (.plotting/update_examples.py)
       h += `<tr class="prompt-row"><td colspan="3">${esc(ex.q)}</td></tr>`;
-      for (const [i, [r, s, t]] of ex.rows.entries()) h += `<tr${i === 0 ? ' class="no-rule"' : ""}><td class="num">${r}</td><td>${chip(s)}</td><td>${esc(t)}</td></tr>`;
-    }
+      for (const [i, [r, s, t]] of ex.rows.entries()) {
+        const short = lead(t), cut = short.length < t.length;
+        const body = cut ? `<span class="ex-short">${esc(short)} <button type="button" class="ex-more" data-g="${g}">more</button></span><span class="ex-full">${esc(t)} <button type="button" class="ex-more" data-g="${g}">less</button></span>` : esc(t);
+        h += `<tr class="ex-g${g}${i === 0 ? " no-rule" : ""}"><td class="num">${r}</td><td>${chip(s)}</td><td>${body}</td></tr>`;
+      }
+    });
     el.innerHTML = h + "</tbody></table>";
+    el.querySelectorAll(".ex-more").forEach((b) => b.addEventListener("click", () =>
+      el.querySelectorAll(`.ex-g${b.dataset.g}`).forEach((tr) => tr.classList.toggle("is-open"))));
   }
 
   /* ---------- Figure 2: any prompt's search (same layout as Figure 1) ---------- */

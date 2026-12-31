@@ -508,3 +508,10 @@ a { color: inherit; }
 .text-table.is-compact tbody tr:first-child td { padding-top: 7px; }
 /* \david{...} comments from the LaTeX source */
 .david { color: #c0392b; font-weight: 600; }
+
+/* examples table: two sentences, "more" expands both answers of a prompt */
+.text-table .ex-full { display: none; }
+.text-table tr.is-open .ex-full { display: inline; }
+.text-table tr.is-open .ex-short { display: none; }
+.text-table .ex-more { border: 0; background: none; padding: 0; font: inherit; color: #6b6b66; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+.text-table .ex-more:hover { color: #000; }

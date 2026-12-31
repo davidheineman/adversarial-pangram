@@ -74,14 +74,14 @@
           <p id="sidenote-4"><span class="sn-num">4</span><a href="https://arxiv.org/abs/2406.00049">QUEST: Quality-Aware Metropolis-Hastings Sampling for Machine Translation</a> (Faria et al., 2024)</p>
           <p id="sidenote-5"><span class="sn-num">5</span><a href="https://arxiv.org/abs/2510.03154">EditLens: Quantifying the Extent of AI Editing in Text</a> (Thai et al., 2025). <a href="https://www.pangram.com/blog/introducing-open-pangram">Introducing Open Pangram</a>; <a href="https://github.com/pangramlabs/EditLens">pangramlabs/EditLens</a></p>
         </aside>
-        <p><a class="ref" href="#fig-quest">Figure&nbsp;1</a> demonstrates the approach: I use the Monte Carlo sampling method from QUEST<sup><a href="#sidenote-4">4</a></sup> against OpenPangram:<sup><a href="#sidenote-5">5</a></sup> the model generates a continuation, we randomly cut, regenerate, score, keep the generation with the lower Pangram score, and repeat. Using Inkling 2 Mini with 128 prompts, we see a drop in the average OpenPangram score from <span class="cnote">[0.88 &ndash;Claude]</span> to <span class="cnote">[0.32 &ndash;Claude]</span> after 100 rounds of rewrites, and a drop below the human baseline after 1.6K rounds of rewrites.</p>
+        <p><a class="ref" href="#fig-quest">Figure&nbsp;1</a> demonstrates the approach: I use the Monte Carlo sampling method from QUEST<sup><a href="#sidenote-4">4</a></sup> against OpenPangram:<sup><a href="#sidenote-5">5</a></sup> the model generates a continuation, we randomly cut, regenerate, score, keep the generation with the lower Pangram score, and repeat. Using Inkling 2 Mini with 128 prompts, we see a drop in the average OpenPangram score from 0.88 to 0.32 after 100 rounds of rewrites, and a drop below the human baseline after 1.6K rounds of rewrites.</p>
       </div>
 
       <div class="paragraph-with-sidenote">
         <aside class="sidenote">
           <p id="sidenote-6"><span class="sn-num">6</span><a href="https://arxiv.org/abs/2610.06778">IdeaLens: Detecting AI Ideas in Long-form Writing</a> (Rajendhran et al., 2026)</p>
         </aside>
-        <p>I&rsquo;ll begin by showing a simple test-time method for generating rewrites to fool AI text detection classifiers. Then, I&rsquo;ll use this method to collect <span class="cnote">[1.1 &ndash;Claude]</span>M tokens of DPO pairs and train a model to fool the classifier without resampling. Finally, I will show this trick is not as effective on more recent classifiers like IdeaLens 2.<sup><a href="#sidenote-6">6</a></sup></p>
+        <p>I&rsquo;ll begin by showing a simple test-time method for generating rewrites to fool AI text detection classifiers. Then, I&rsquo;ll use this method to collect 1.1M tokens of DPO pairs and train a model to fool the classifier without resampling. Finally, I will show this trick is not as effective on more recent classifiers like IdeaLens 2.<sup><a href="#sidenote-6">6</a></sup></p>
       </div>
 
       <h2 id="setup">Setup</h2>
@@ -101,7 +101,7 @@
         <aside class="sidenote">
           <p id="sidenote-10"><span class="sn-num">10</span><a href="https://huggingface.co/datasets/databricks/databricks-dolly-15k">databricks/databricks-dolly-15k</a></p>
         </aside>
-        <p>For the human baseline, I use the 1.7K human-written prompt and response pairs from Databricks Dolly.<sup><a href="#sidenote-10">10</a></sup> This was an internal effort to manually write InstructGPT-style SFT examples, and score 0.11, <span class="cnote">[0.02 &ndash;Claude]</span> and 0.13 on OpenPangram, Anagram and IdeaLens 2 respectively.</p>
+        <p>For the human baseline, I use the 1.7K human-written prompt and response pairs from Databricks Dolly.<sup><a href="#sidenote-10">10</a></sup> This was an internal effort to manually write InstructGPT-style SFT examples, and score 0.11, 0.02 and 0.13 on OpenPangram, Anagram and IdeaLens 2 respectively.</p>
       </div>
 
       <h2 id="examples">Examples</h2>
@@ -109,8 +109,6 @@
       <p>Here are generations at the before and after the 2K rounds of revision for our three running examples:</p>
 
       <div id="tbl-examples"></div>
-
-      <p><span class="cnote">[Updated: the table shows each prompt&rsquo;s first answer (round 0) and its best answer after 2,000 rounds (scores 0.71 \(\to\) 0.01, 1.00 \(\to\) 0.01, 1.00 \(\to\) 0.14). The renewable energy answer still ends with Inkling&rsquo;s planning notes (&ldquo;Constraints check: user asked one standalone English paragraph&hellip;&rdquo;). &ndash;Claude]</span></p>
 
       <p>See <a class="ref" href="#fig-viewer">Figure&nbsp;2</a> has examples for the full set of AlpacaEval prompts:</p>
 
