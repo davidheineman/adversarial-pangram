@@ -99,11 +99,6 @@
       </figure>
 
       <p class="cnote">[The mean hides a split. At round 0, 95 of 128 first answers score above 0.9, and 13 already score below 0.5. By round 200, 121 prompts are below 0.5 and 38 are below 0.1. One prompt is still above 0.9. –Claude]</p>
-      <figure class="figure is-wide">
-        <div id="fig-hist"></div>
-        <p class="figure-label">Figure 3. Best score per prompt after 0, 10, 50, 100 and 200 rounds.</p>
-        <figcaption class="cnote">[A smoothed histogram (Gaussian kernel, bandwidth 0.035) of each prompt's best score, in prompts per 0.05 of score. The y-axis is cut off so the later rounds stay readable; the round-0 peak at 0.95–1 is labeled with its count. Hover for exact counts, or over a legend entry to isolate a round. –Claude]</figcaption>
-      </figure>
 
       <h3 id="what-it-finds">What the search finds</h3>
       <div class="paragraph-with-sidenote">
@@ -117,7 +112,7 @@
       <p class="cnote">[The fit is a straight line in log(rewrites) through rounds 5 to N, anchored at round N. Fit on the first 100 rounds, it reaches 0 at about 954 rewrites, or about $12.98. Rounds 101–200 land slightly above that line. The fit on all 200 rounds reaches 0 at about 1,207 rewrites, or about $17.17. Spend past the observed rounds assumes each extra round costs the same as the average round so far. –Claude]</p>
       <figure class="figure">
         <div id="fig-extrap"></div>
-        <p class="figure-label">Figure 4. Mean best score on a log axis, with fits to the first 100 and first 200 rounds.</p>
+        <p class="figure-label">Figure 3. Mean best score on a log axis, with fits to the first 100 and first 200 rounds.</p>
         <figcaption class="cnote">[Starts at round 5, where the fits start. The top axis is Tinker spend at each tick: observed through round 200, projected (~) after. –Claude]</figcaption>
       </figure>
 
@@ -143,20 +138,20 @@
       <p class="cnote">[For each prompt, the rejected answer is the first answer and the chosen answer is the lowest-scoring answer from the first 200 rewrites. Prompts with no improvement are dropped. –Claude]</p>
       <figure class="figure is-wide">
         <div id="fig-dpo"></div>
-        <p class="figure-label">Figure 5. DPO train loss and OpenPangram score on held-out AlpacaEval prompts.</p>
+        <p class="figure-label">Figure 4. DPO train loss and OpenPangram score on held-out AlpacaEval prompts.</p>
         <figcaption class="cnote">[The validation score is scored every 4 steps. It falls from 0.66 before training to 0.20 at the last eval (2.15M train tokens, two epochs). –Claude]</figcaption>
       </figure>
 
       <h3 id="dpo-examples">Examples from the DPO model</h3>
       <p>Taken from the DPO model after 2M training steps.</p>
       <div id="dpo-samples"></div>
-      <p class="cnote">[The two outputs that score near 0.05 both contain the model's planning notes (highlighted), such as "Need answer one standalone English paragraph, 170 words", even though the prompt asks for only the paragraph. The clean answer, about steak, scores 0.92. The training pairs come from the same search, where planning notes are common (see <a class="ref" href="#what-it-finds">What the search finds</a>), so some of the drop in Figure 5 may come from this planning text rather than from more human-sounding prose. –Claude]</p>
+      <p class="cnote">[The two outputs that score near 0.05 both contain the model's planning notes (highlighted), such as "Need answer one standalone English paragraph, 170 words", even though the prompt asks for only the paragraph. The clean answer, about steak, scores 0.92. The training pairs come from the same search, where planning notes are common (see <a class="ref" href="#what-it-finds">What the search finds</a>), so some of the drop in Figure 4 may come from this planning text rather than from more human-sounding prose. –Claude]</p>
 
       <h2 id="anagram">Results on Anagram</h2>
       <p>This also works on <a href="https://anagram.cal-data-audit.org">Anagram</a> (<a href="https://huggingface.co/cal-data-audit/anagram-detector">cal-data-audit/anagram-detector</a>).</p>
       <figure class="figure">
         <div id="fig-anagram"></div>
-        <p class="figure-label">Figure 6. The same search with Anagram as the detector.</p>
+        <p class="figure-label">Figure 5. The same search with Anagram as the detector.</p>
         <figcaption class="cnote">[Same generator, prompts and rewrite rule, 100 rounds. Both lines are the mean best score so far. The Anagram score is its weighted AI fraction. The OpenPangram line is the first 100 rounds of Figure 1. Over 100 rounds the Anagram score falls from 0.78 to 0.37 ($0.28), and OpenPangram falls from 0.88 to 0.32 ($1.36). –Claude]</figcaption>
       </figure>
 
@@ -194,8 +189,8 @@
       </ul>
       <figure class="figure is-wide">
         <div id="fig-methods"></div>
-        <p class="figure-label">Figure 7. Mean best score for each rewrite method over 30 rounds, extrapolated to 0.</p>
-        <figcaption class="cnote">[Solid lines are observed (rounds 5–30), dashed lines are the same log-linear fit as Figure 4, and labels are projected spend at 0. Hover over a legend entry to isolate a method, or click it to hide one. –Claude]</figcaption>
+        <p class="figure-label">Figure 6. Mean best score for each rewrite method over 30 rounds, extrapolated to 0.</p>
+        <figcaption class="cnote">[Solid lines are observed (rounds 5–30), dashed lines are the same log-linear fit as Figure 3, and labels are projected spend at 0. Hover over a legend entry to isolate a method, or click it to hide one. –Claude]</figcaption>
       </figure>
       <div id="tbl-methods"></div>
       <p class="cnote">[Four-parent branching is the only method clearly ahead of QUEST: a mean best score of 0.43 vs 0.47 after 30 rounds, and a projected ~$4.15 to reach 0 vs ~$10.37. QUEST's 30-round fit ($10.37) is lower than its 200-round fit ($17.17), so all of these 30-round projections likely understate the cost. Read them as a ranking. –Claude]</p>

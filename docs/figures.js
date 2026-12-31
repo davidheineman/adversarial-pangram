@@ -388,7 +388,7 @@
     const [promptEl, textEl, statusEl] = side.children;
     const listWrap = document.createElement("div");
     listWrap.className = "viewer2-list";
-    listWrap.innerHTML = `<div class="viewer2-list-head">${EX.length} prompts <span>first → best score</span></div>`;
+    listWrap.innerHTML = `<div class="viewer2-list-head">${EX.length} prompts <span class="sorts"><button type="button" data-k="first">first</button> → <button type="button" data-k="best">best</button> score</span></div>`;
     const list = document.createElement("div");
     list.className = "viewer2-items";
     list.setAttribute("role", "listbox");
@@ -397,15 +397,34 @@
     root.append(plotEl, side, listWrap);
 
     const items = new Map();
-    for (const e of [...EX].sort((a, b) => a.q.localeCompare(b.q))) {
+    const first = (e) => e.scores[0], bestOf = (e) => Math.min(...e.scores);
+    for (const e of EX) {
       const b = document.createElement("button");
       b.type = "button";
       b.setAttribute("role", "option");
-      b.innerHTML = `<span class="q">${esc(e.q)}</span><span class="sc">${f2(e.scores[0])} → ${f2(Math.min(...e.scores))}</span>`;
+      b.title = e.q;
+      b.innerHTML = `<span class="q">${esc(e.q)}</span><span class="sc">${f2(first(e))} → ${f2(bestOf(e))}</span>`;
       b.addEventListener("click", () => { state.row = e.row; state.pinned = null; select(); });
       items.set(e.row, b);
-      list.appendChild(b);
     }
+    // click "first" or "best" to sort by that score; click again to flip the order
+    state.sort = state.sort || { k: "best", dir: 1 };
+    const sortBtns = listWrap.querySelectorAll(".sorts button");
+    function sortList() {
+      const f = state.sort.k === "first" ? first : bestOf;
+      [...EX].sort((a, b) => state.sort.dir * (f(a) - f(b)) || a.q.localeCompare(b.q)).forEach((e) => list.appendChild(items.get(e.row)));
+      sortBtns.forEach((b) => {
+        const on = b.dataset.k === state.sort.k;
+        b.classList.toggle("is-on", on);
+        b.textContent = b.dataset.k + (on ? (state.sort.dir > 0 ? " ↑" : " ↓") : "");
+      });
+    }
+    sortBtns.forEach((b) => b.addEventListener("click", () => {
+      state.sort = b.dataset.k === state.sort.k ? { k: b.dataset.k, dir: -state.sort.dir } : { k: b.dataset.k, dir: 1 };
+      sortList();
+      list.scrollTop = 0;
+    }));
+    sortList();
 
     // Fixed font size; cut at a word with "…" if the answer runs past the box.
     const fits = () => textEl.scrollHeight <= textEl.clientHeight + 1;
@@ -481,55 +500,12 @@
       const s = steps[k];
       dots.attr("r", (d) => (d.r === s.r ? 5 : 3.6));
       setText(s.kept, s.added, s.r === 0 ? null : VERDICT.keep);
-      statusEl.innerHTML = `<span class="replay-round">Round ${r}</span>OpenPangram score: ${f2(best[r])} ` +
-        `<span class="muted">(${s.r === 0 ? "first answer" : `rewrite ${k} of ${steps.length - 1}, from round ${s.r}`})</span>`;
+      statusEl.innerHTML = `<span class="replay-round">Round ${r}</span>OpenPangram score: ${f2(best[r])}`;
     }
     select();
   }
 
-  /* ---------- Figure 3: smoothed distributions of per-prompt best score ---------- */
-  function figHist(el) {
-    const rounds = [0, 10, 50, 100, 200];
-    const colors = ["#E9A23B", "#D9694A", "#B04674", "#6F3D8F", "#2F3A7A"];
-    const bw = 0.035;
-    const xs = d3.range(0, 1.0001, 0.004);
-    const norm = (u) => Math.exp(-0.5 * u * u) / Math.sqrt(2 * Math.PI);
-    // Gaussian KDE reflected at 0 and 1, scaled to prompts per 0.05 of score
-    const vals = rounds.map((r) => EX.map((e) => d3.min(e.scores.slice(0, r + 1))));
-    const dens = vals.map((v) => xs.map((xv) => [xv, (0.05 / bw) * d3.sum(v, (s) => norm((xv - s) / bw) + norm((xv + s) / bw) + norm((2 - xv - s) / bw))]));
-    const items = rounds.map((r, i) => ({ key: String(r), label: r === 0 ? "round 0 (first answer)" : `round ${r}`, color: colors[i], fill: true }));
-    let g;
-    const { main, width } = withLegendRight(el, 860, items, {
-      onHover: (k) => g.selectAll("[data-name]").classed("is-dim", function () { return k != null && this.dataset.name !== k; }),
-    });
-    const m = { top: 14, right: 12, bottom: 46, left: 46 };
-    const f = frame(main, width, 280, m);
-    g = f.g;
-    const { iw, ih } = f;
-    const x = d3.scaleLinear().domain([0, 1]).range([0, iw]);
-    const cap = d3.max(dens.slice(1), (d) => d3.max(d, (p) => p[1]));
-    const y = d3.scaleLinear().domain([0, Math.ceil((cap * 1.3) / 5) * 5]).range([ih, 0]);
-    axes(g, x, y, iw, ih, { xTicks: d3.range(0, 1.01, 0.1), xFormat: d3.format(".1f"), xLabel: "best OpenPangram score so far", yLabel: "prompts per 0.05", yCount: 5 });
-    g.append("clipPath").attr("id", "hist-clip").append("rect").attr("width", iw).attr("height", ih + 2).attr("y", -1);
-    const area = d3.area().curve(d3.curveBasis).x((d) => x(d[0])).y0(ih).y1((d) => y(d[1]));
-    const line = d3.line().curve(d3.curveBasis).x((d) => x(d[0])).y((d) => y(d[1]));
-    dens.forEach((d, i) => {
-      const s = g.append("g").attr("class", "chart-series").attr("data-name", String(rounds[i])).attr("clip-path", "url(#hist-clip)");
-      s.append("path").attr("d", area(d)).attr("fill", colors[i]).attr("fill-opacity", 0.32);
-      s.append("path").attr("d", line(d)).attr("fill", "none").attr("stroke", colors[i]).attr("stroke-width", 2);
-    });
-    const top0 = vals[0].filter((v) => v >= 0.95).length;
-    handNote(g, `first answers:\n${top0} prompts at 0.95–1`, [x(0.74), y(y.domain()[1] * 0.72)], [x(0.975), 6], "middle", -0.2);
-    g.append("rect").attr("class", "chart-hit").attr("width", iw).attr("height", ih)
-      .on("mousemove", (event) => {
-        const xv = Math.max(0, Math.min(1, x.invert(d3.pointer(event)[0])));
-        const lo = Math.max(0, xv - 0.025), hi = Math.min(1, xv + 0.025);
-        showTip(`<div class="tip-head">Prompts with best score ${f2(lo)}–${f2(hi)}</div>` + rounds.map((r, i) => row(items[i].label, vals[i].filter((v) => v >= lo && v < hi + (hi === 1 ? 1e-9 : 0)).length, colors[i])).join(""), event);
-      })
-      .on("mouseleave", hideTip);
-  }
-
-  /* ---------- Figure 4: extrapolation ---------- */
+  /* ---------- Figure 3: extrapolation ---------- */
   const fitLine = (f, x0) => {
     const stop = f.zero ?? 10000;
     return d3.range(0, 61).map((k) => {
@@ -574,7 +550,7 @@
       (i) => `<div class="tip-head">Round ${i}</div>${row("Current", f3(Q.best[i]), COLOR.best)}${row("Spend", usd(Q.spend[i]))}`, [5, n]);
   }
 
-  /* ---------- Figure 7 + table: rewrite methods (appendix) ---------- */
+  /* ---------- Figure 6 + table: rewrite methods (appendix) ---------- */
   function figMethods(el) {
     const M = D.methods;
     const hidden = el.__hidden || (el.__hidden = new Set());
@@ -585,7 +561,7 @@
       onToggle: (k) => { hidden.has(k) ? hidden.delete(k) : hidden.add(k); apply(); return hidden.has(k); },
     });
     legendEl.querySelectorAll(".chart-legend-item").forEach((b, i) => b.classList.toggle("is-off", hidden.has(M[i].key)));
-    const m = { top: 14, right: 26, bottom: 46, left: 50 };
+    const m = { top: 14, right: 52, bottom: 46, left: 50 };
     const f = frame(main, width, 360, m);
     g = f.g;
     const { iw, ih } = f;
@@ -595,23 +571,33 @@
     axes(g, x, y, iw, ih, { xTicks: [5, 10, 20, 50, 100, 200, 500, 1000].filter((v) => v < horizon), xFormat: logTick, yTicks: d3.range(0, 0.81, 0.1), yFormat: d3.format(".1f"), xLabel: "rounds of rewrites (log scale)", yLabel: "OpenPangram score" });
     const ln = d3.line().x((d) => x(d[0])).y((d) => y(d[1]));
 
-    const order = [...M].sort((a, b) => a.fit.zero - b.fit.zero);
-    const level = new Map();
-    order.forEach((d, i) => {
-      let lv = 0;
-      for (let j = 0; j < i; j++) if (Math.abs(x(order[j].fit.zero) - x(d.fit.zero)) < 50) lv = Math.max(lv, level.get(order[j].key) + 1);
-      level.set(d.key, lv);
-    });
     for (const d of M) {
       const c = METHOD_COLOR[d.key];
       const s = g.append("g").attr("class", "chart-series").attr("data-name", d.key);
-      s.append("path").attr("d", ln(fitLine(d.fit, 30))).attr("fill", "none").attr("stroke", c).attr("stroke-width", 1.6).attr("stroke-dasharray", "5 4");
-      s.append("path").attr("d", ln(d3.range(5, 31).map((i) => [i, d.best[i]]))).attr("fill", "none").attr("stroke", c).attr("stroke-width", 2.2);
-      s.append("circle").attr("cx", x(30)).attr("cy", y(d.best[30])).attr("r", 3).attr("fill", c);
-      s.append("circle").attr("cx", x(d.fit.zero)).attr("cy", y(0)).attr("r", 3.5).attr("fill", c);
-      const right = x(d.fit.zero) > iw - 40;
-      s.append("text").attr("class", "end-label").attr("x", x(d.fit.zero) + (right ? 5 : 0)).attr("y", y(0) - 10 - 14 * level.get(d.key))
-        .attr("text-anchor", right ? "end" : "middle").attr("fill", c).text(`~${usd(d.zero_spend)}`);
+      s.append("path").attr("d", ln(fitLine(d.fit, 30))).attr("fill", "none").attr("stroke", c).attr("stroke-width", 1.2).attr("stroke-dasharray", "4 3");
+      s.append("path").attr("d", ln(d3.range(5, 31).map((i) => [i, d.best[i]]))).attr("fill", "none").attr("stroke", c).attr("stroke-width", 1.3);
+      s.append("circle").attr("cx", x(30)).attr("cy", y(d.best[30])).attr("r", 2.4).attr("fill", c);
+      s.append("circle").attr("cx", x(d.fit.zero)).attr("cy", y(0)).attr("r", 3.2).attr("fill", c);
+    }
+    // Spend labels: a staircase above the zero points, each tied to its point by a thin leader.
+    // Rightmost point gets the lowest step; labels sit to the right of their leader, so no
+    // leader crosses another label.
+    const LH = 15, placed = [];
+    for (const d of [...M].sort((a, b) => b.fit.zero - a.fit.zero)) {
+      const c = METHOD_COLOR[d.key], px = x(d.fit.zero);
+      const s = g.select(`[data-name="${d.key}"]`);
+      const t = s.append("text").attr("class", "end-label").attr("fill", c).attr("x", px + 4).text(`~${usd(d.zero_spend)}`);
+      const w = t.node().getComputedTextLength();
+      let lv = 0;
+      const x0 = px + 4, x1 = px + 4 + w;
+      while (placed.some((q) => (q.lv === lv && x0 < q.x1 + 6 && x1 > q.x0 - 6) ||   // labels overlap
+                                (q.lv < lv && px >= q.x0 - 2 && px <= q.x1 + 2) ||   // our leader crosses a lower label
+                                (q.lv >= lv && q.px >= x0 - 2 && q.px <= x1 + 2))) lv++; // its leader crosses our label
+      placed.push({ lv, px, x0, x1 });
+      const ty = y(0) - 16 - LH * lv;
+      t.attr("y", ty);
+      s.append("line").attr("x1", px).attr("x2", px).attr("y1", y(0) - 4).attr("y2", ty - 9)
+        .attr("stroke", c).attr("stroke-width", 0.8);
     }
     apply();
     hover(g, iw, ih, x, (i) => M.filter((d) => !hidden.has(d.key)).map((d) => ({ v: d.best[i], c: METHOD_COLOR[d.key] })), y,
@@ -621,7 +607,7 @@
 
   function tblMethods(el) {
     const M = [...D.methods].sort((a, b) => a.zero_spend - b.zero_spend);
-    let h = `<table class="text-table"><thead><tr><th>Method</th><th class="num">Score at 30</th><th class="num">Spend, 30 rounds</th><th class="num">Rounds to 0</th><th class="num">Spend to 0</th></tr></thead><tbody>`;
+    let h = `<table class="text-table is-compact"><thead><tr><th>Method</th><th class="num">Score at 30</th><th class="num">Spend, 30 rounds</th><th class="num">Rounds to 0</th><th class="num">Spend to 0</th></tr></thead><tbody>`;
     M.forEach((d, i) => {
       h += `<tr${i === 0 ? ' class="is-best"' : ""}><td><span class="swatch" style="border-color:${METHOD_COLOR[d.key]}"></span>${esc(d.name.replace(" (saved run)", ""))}</td>` +
         `<td class="num">${f3(d.best[30])}</td><td class="num">${usd(d.spend30)}</td><td class="num">~${comma(Math.round(d.fit.zero))}</td><td class="num">~${usd(d.zero_spend)}</td></tr>`;
@@ -629,7 +615,7 @@
     el.innerHTML = h + `</tbody></table>`;
   }
 
-  /* ---------- Figure 5: DPO ---------- */
+  /* ---------- Figure 4: DPO ---------- */
   function figDpo(el) {
     const run = { label: "Inkling 2 Mini", color: COLOR.best, data: D.dpo.hero };
     const { main, width } = withLegendRight(el, 1060, [run]);
@@ -640,7 +626,7 @@
     const xmax = d3.max(run.data.loss, (d) => d[0]);
     const panels = [
       { key: "loss", title: "DPO train loss", ylab: "loss", width: 1.0 },
-      { key: "val", title: "OpenPangram score, held-out AlpacaEval", ylab: "score", width: 2.0 },
+      { key: "val", title: "OpenPangram score on held-out prompts", ylab: "score", width: 2.0 },
     ];
     const cellW = width < 640 ? width : (width - 28) / 2;
     for (const p of panels) {
@@ -690,7 +676,7 @@
     }).join("");
   }
 
-  /* ---------- Figure 6: Anagram ---------- */
+  /* ---------- Figure 5: Anagram ---------- */
   function figAnagram(el) {
     const A = D.anagram;
     const Q = D.quest;
@@ -714,7 +700,7 @@
 
   /* ---------- mount ---------- */
   const FIGS = {
-    "fig-replay": figReplay, "fig-quest": figQuest, "tbl-examples": tblExamples, "fig-viewer": figViewer, "fig-hist": figHist,
+    "fig-replay": figReplay, "fig-quest": figQuest, "tbl-examples": tblExamples, "fig-viewer": figViewer,
     "fig-extrap": figExtrap, "fig-dpo": figDpo, "dpo-samples": dpoSamples, "fig-anagram": figAnagram,
     "fig-methods": figMethods, "tbl-methods": tblMethods,
   };
@@ -729,6 +715,8 @@
     }
   }
   renderAll(false);
+  // text boxes are fit by measuring, so measure again once the web fonts are in
+  if (document.fonts && document.fonts.status !== "loaded") document.fonts.ready.then(() => renderAll(true));
   let lastW = innerWidth;
   let t;
   addEventListener("resize", () => {
