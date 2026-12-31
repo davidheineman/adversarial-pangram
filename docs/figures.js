@@ -68,7 +68,12 @@
     g.append("g").attr("class", "chart-axis").call(yAx);
     if (o.xLabel) g.append("text").attr("class", "chart-axis-label").attr("x", iw / 2).attr("y", ih + 36).attr("text-anchor", "middle").text(o.xLabel);
     if (o.yLabel) g.append("text").attr("class", "chart-axis-label").attr("transform", "rotate(-90)").attr("x", -ih / 2).attr("y", -38).attr("text-anchor", "middle").text(o.yLabel);
-    if (o.title) g.append("text").attr("class", "chart-title").attr("x", iw / 2).attr("y", o.titleY ?? -12).attr("text-anchor", "middle").text(o.title);
+    if (o.title) {
+      const t = g.append("text").attr("class", "chart-title").attr("x", iw / 2).attr("y", o.titleY ?? -12).attr("text-anchor", "middle").text(o.title);
+      // shrink a title that is wider than the plot plus its margins (phones)
+      const w = t.node().getComputedTextLength(), room = iw + 36;
+      if (w > room) t.style("font-size", `${(parseFloat(getComputedStyle(t.node()).fontSize) * room) / w}px`);
+    }
   }
 
   function topAxis(g, x, positions, labels, iw, label) {
@@ -140,7 +145,7 @@
   }
 
   const widthOf = (el, max) => Math.min(max, el.clientWidth || max);
-  const roundTicks = (n, narrow) => d3.range(0, n + 1, n > 400 ? (narrow ? 500 : 200) : narrow ? 100 : 50);
+  const roundTicks = (n, narrow) => d3.range(0, n + 1, n > 1200 ? (narrow ? 1000 : 500) : n > 400 ? (narrow ? 500 : 200) : narrow ? 100 : 50);
   // dashed reference line for human-written text, labeled at its left end (where the curves are still high)
   function humanRule(g, iw, y, v, label = "human text", color = "#686862", labelY = null) {
     g.append("line").attr("x1", 0).attr("x2", iw).attr("y1", y(v)).attr("y2", y(v))
@@ -362,6 +367,14 @@
     g.append("circle").attr("cx", x(100)).attr("cy", y(Q.best[100])).attr("r", 3.2).attr("fill", COLOR.best);
     handNote(g, `after 100 rewrites,\nOpenPangram scores ${f2(Q.best[100])}`,
       n > 300 ? [x(100) + 95, y(Q.best[100] + 0.2)] : [x(100), y(Q.best[100] + 0.2)], [x(100) + 2, y(Q.best[100]) - 7], "middle", n > 300 ? 0.2 : 0);
+
+    // where the mean first drops below the human-text line
+    const cross = Q.best.findIndex((v) => v < HU.openpangram.mean);
+    if (cross > 0) {
+      g.append("circle").attr("cx", x(cross)).attr("cy", y(Q.best[cross])).attr("r", 3.2).attr("fill", COLOR.best);
+      handNote(g, `below human text after\n${comma(cross)} rewrites (${usd(Q.spend[cross])})`,
+        [x(cross) - (narrow ? 40 : 30), y(0.36)], [x(cross), y(Q.best[cross]) - 7], "middle", -0.15);
+    }
 
     // marker that follows the replay on the right
     const marker = g.append("line").attr("class", "chart-rule").attr("y1", 0).attr("y2", ih).style("stroke", "#c9c8c2");

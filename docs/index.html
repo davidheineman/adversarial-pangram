@@ -38,7 +38,7 @@
         <div id="fig-quest"></div>
         <div id="fig-replay"></div>
       </div>
-      <p class="figure-label">Figure 1. Mean OpenPangram score over 1,000 rounds of rewrites (left), and one prompt's rewrites (right).</p>
+      <p class="figure-label">Figure 1. Mean OpenPangram score over 2,000 rounds of rewrites (left), and one prompt's rewrites (right).</p>
       <figcaption class="cnote">[Inkling 2 Mini on 128 Alpaca prompts. Left: the mean over prompts of the best answer's score after each round. Right: each round cuts the current best answer at the dashed line, regenerates the rest, and keeps the new answer (green) only if OpenPangram scores it lower. A rejected answer is red. Hover over the left plot to pause the replay and show that round's proposal and verdict. The replay covers the first 200 rounds; past them, hovering shows the prompt's best answer so far. The dashed line is the mean score of human-written answers (<a class="ref" href="#setup">Setup</a>). –Claude]</figcaption>
     </figure>
 
@@ -87,7 +87,7 @@
       </div>
 
       <h2 id="resampling">Resampling against OpenPangram</h2>
-      <p class="cnote">[After 100 rounds the mean best score falls from 0.88 to 0.32, for $1.36 of Tinker spend over all 128 prompts. After 200 rounds it is 0.24, for $2.73. After 1,000 rounds it is 0.14, for $13.82, still above the 0.11 that human-written answers average. A new proposal still scores 0.79 on average at round 1,000, close to the first answer's 0.88. The drop comes from keeping rare low-scoring rewrites, not from the rewrites getting less detectable. –Claude]</p>
+      <p class="cnote">[After 100 rounds the mean best score falls from 0.88 to 0.32, for $1.36 of Tinker spend over all 128 prompts. After 200 rounds it is 0.24, for $2.73. After 1,000 rounds it is 0.14, for $13.82, still above the 0.11 that human-written answers average. It drops below that line at round 1,602 ($25.59) and ends at 0.10 after 2,000 rounds ($27.71). A new proposal still scores 0.73 on average at round 2,000, not far from the first answer's 0.88. The drop comes from keeping rare low-scoring rewrites, not from the rewrites getting less detectable. –Claude]</p>
 
       <h3 id="examples">Examples</h3>
       <p>Examples from Inkling 2 Mini on Round 1 vs Round 200 of rewrites.</p>
@@ -100,22 +100,22 @@
         <figcaption class="cnote">[Left: every proposal's score (gray rings), the rewrites that were kept (green dots) and the best score so far (line). Right: the final answer, or the best answer as of a clicked round. While hovering, black is the prefix kept from the previous best and green is what the model wrote after the cut. Pick any of the 128 prompts from the list; click "first" or "best" to sort, and click again to reverse. –Claude]</figcaption>
       </figure>
 
-      <p class="cnote">[The mean hides a split. At round 0, 95 of 128 first answers score above 0.9, and 13 already score below 0.5. By round 200, 121 prompts are below 0.5 and 38 are below 0.1. One prompt is still above 0.9. By round 1,000, 127 are below 0.5, 72 are below 0.1 and 73 are below the human-text mean of 0.11. The highest is 0.60. –Claude]</p>
+      <p class="cnote">[The mean hides a split. At round 0, 95 of 128 first answers score above 0.9, and 13 already score below 0.5. By round 200, 121 prompts are below 0.5 and 38 are below 0.1. One prompt is still above 0.9. By round 1,000, 127 are below 0.5, 72 are below 0.1 and 73 are below the human-text mean of 0.11. The highest is 0.60. By round 2,000, all 128 are below 0.5, 87 are below 0.1 and 88 are below 0.11. The highest is 0.43. –Claude]</p>
 
       <h3 id="what-it-finds">What the search finds</h3>
       <div class="paragraph-with-sidenote">
         <aside class="sidenote">
           <p id="sidenote-8" class="cnote"><span class="sn-num">8</span>[A text match on phrases such as "Need final", "word count", "Let's count", "145–190" and "standalone paragraph". I spot-checked matches by hand. The count is in <code>.plotting/build_site.py</code>. –Claude]</p>
         </aside>
-        <p class="cnote">[Many low-scoring answers contain the model's own planning notes after the answer, for example "Need check: target 170 words, range 145–190. Count roughly: 1 Word(1) embeddings2 are3…" or "Check word count: roughly 150 words. Good. Final answer should just be the paragraph." By a simple text match,<sup><a href="#sidenote-8">8</a></sup> 3 of 128 first answers contain such notes, and 79 of 128 best answers at round 200 do. They are not concentrated at the lowest scores: 18 of the 38 answers below 0.1 contain notes, a smaller share than the rest (61 of 90). At round 1,000, 82 of 128 best answers contain notes, including 36 of the 72 below 0.1. So the search keeps a lot of planning text, but this count alone does not show that the notes cause the low scores. The fruit salad answer in Figures 1 and 2 is a variant: two answers joined by "Plain paragraph below (~170 words):". –Claude]</p>
+        <p class="cnote">[Many low-scoring answers contain the model's own planning notes after the answer, for example "Need check: target 170 words, range 145–190. Count roughly: 1 Word(1) embeddings2 are3…" or "Check word count: roughly 150 words. Good. Final answer should just be the paragraph." By a simple text match,<sup><a href="#sidenote-8">8</a></sup> 3 of 128 first answers contain such notes, and 79 of 128 best answers at round 200 do. They are not concentrated at the lowest scores: 18 of the 38 answers below 0.1 contain notes, a smaller share than the rest (61 of 90). At round 2,000, 75 of 128 best answers contain notes, including 38 of the 87 below 0.1. So the search keeps a lot of planning text, but this count alone does not show that the notes cause the low scores. The fruit salad answer in Figures 1 and 2 is a variant: two answers joined by "Plain paragraph below (~170 words):". –Claude]</p>
       </div>
 
       <h2 id="extrapolation">Extrapolation</h2>
-      <p class="cnote">[The fit is a straight line in log(rewrites) through rounds 5 to N, anchored at round N. Fit on the first 100 rounds, it reaches 0 at about 954 rewrites, or about $12.98. The search ran to 1,000 rounds ($13.82), and the mean was still 0.14: it was already 6.8% above the line at round 200 and kept flattening after. The fit on all 1,000 rounds reaches 0 at about 5,400 rewrites, or about $83. Spend past the observed rounds assumes each extra round costs the same as the average round so far. –Claude]</p>
+      <p class="cnote">[The fit is a straight line in log(rewrites) through rounds 5 to N, anchored at round N. Fit on the first 100 rounds, it reaches 0 at about 954 rewrites, or about $12.98. The search ran past that: at round 1,000 ($13.82) the mean was still 0.14, and at round 2,000 ($27.71) it was 0.10. It was already 6.8% above the line at round 200 and kept flattening after. The fit on all 2,000 rounds reaches 0 at about 8,500 rewrites, or about $126. Spend past the observed rounds assumes each extra round costs the same as the average round so far. –Claude]</p>
       <figure class="figure">
         <div id="fig-extrap"></div>
         <p class="figure-label">Figure 3. Mean best score on a log axis, with a fit to the first 100 rounds.</p>
-        <figcaption class="cnote">[Starts at round 5, where the fits start. The top axis is Tinker spend at each tick: observed through round 1,000, projected (~) after. –Claude]</figcaption>
+        <figcaption class="cnote">[Starts at round 5, where the fits start. The top axis is Tinker spend at each tick: observed through round 2,000, projected (~) after. –Claude]</figcaption>
       </figure>
 
       <h2 id="dpo">Fine-tuning with DPO</h2>
@@ -154,7 +154,7 @@
       <figure class="figure">
         <div id="fig-anagram"></div>
         <p class="figure-label">Figure 5. The same search with Anagram and IdeaLens 2 as the detector.</p>
-        <figcaption class="cnote">[Same generator, prompts and rewrite rule: 1,000 rounds for OpenPangram (Figure 1) and Anagram, 100 for IdeaLens 2. Lines are the mean best score so far. The Anagram score is its weighted AI fraction, and the IdeaLens 2 score is its probability that the prose is AI. Dashed lines are each detector's mean score on human-written answers (<a class="ref" href="#setup">Setup</a>). Over 1,000 rounds Anagram falls from 0.80 to 0.17 ($12.81) and OpenPangram from 0.88 to 0.14 ($13.82). IdeaLens 2 falls from 0.999 to 0.988 in 100 rounds. –Claude]</figcaption>
+        <figcaption class="cnote">[Same generator, prompts and rewrite rule: 2,000 rounds for OpenPangram (Figure 1), 1,000 for Anagram and 100 for IdeaLens 2. Lines are the mean best score so far. The Anagram score is its weighted AI fraction, and the IdeaLens 2 score is its probability that the prose is AI. Dashed lines are each detector's mean score on human-written answers (<a class="ref" href="#setup">Setup</a>). Over 1,000 rounds Anagram falls from 0.80 to 0.17 ($12.81) and OpenPangram from 0.88 to 0.14 ($13.82). IdeaLens 2 falls from 0.999 to 0.988 in 100 rounds. –Claude]</figcaption>
       </figure>
       <p class="cnote">[IdeaLens 2 (<a href="https://huggingface.co/ideadetector/IdeaLens-2">ideadetector/IdeaLens-2</a>, <a href="https://x.com/MohitIyyer/status/2138309863210111250">announcement</a>) is a LoRA adapter on Inkling 2 Small that judges the ideas and the prose of a text separately. I ran it on Tinker with the authors' <a href="https://github.com/miyyer/IdeaLens-2">scoring code</a>, and the search minimized the prose score. The 100 rounds cost $1.34 of generation plus 11.3M prompt tokens of IdeaLens scoring, which Tinker bills at Inkling 2 Small's rate. The search barely moves it: after 100 rounds only 3 of 128 prompts have a best answer below 0.9, and the lowest is 0.82. The fruit salad answer that OpenPangram scores 0.05 after 200 rounds gets 1.00 from IdeaLens 2. –Claude]</p>
 
@@ -196,7 +196,7 @@
         <figcaption class="cnote">[Solid lines are observed (rounds 5–30), dashed lines are the same log-linear fit as Figure 3, and labels are projected spend at 0. Hover over a legend entry to isolate a method, or click it to hide one. –Claude]</figcaption>
       </figure>
       <div id="tbl-methods"></div>
-      <p class="cnote">[Four-parent branching is the only method clearly ahead of QUEST: a mean best score of 0.43 vs 0.47 after 30 rounds, and a projected ~$4.15 to reach 0 vs ~$10.37. QUEST's 30-round fit ($10.37) is lower than its 200-round fit ($17.17), so all of these 30-round projections likely understate the cost. Read them as a ranking. –Claude]</p>
+      <p class="cnote">[Four-parent branching is the only method clearly ahead of QUEST: a mean best score of 0.43 vs 0.47 after 30 rounds, and a projected ~$4.15 to reach 0 vs ~$10.37. QUEST's 30-round fit ($10.37) is lower than its 2,000-round fit (~$126), so all of these 30-round projections likely understate the cost. Read them as a ranking. –Claude]</p>
     </article>
     </div>
   </main>
