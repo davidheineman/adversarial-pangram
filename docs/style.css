@@ -481,3 +481,20 @@ a { color: inherit; }
 .seg-pill button:hover { color: #000; }
 .seg-pill button[aria-pressed="true"] { background: #f1f0ea; color: #000; font-weight: 600; }
 .replay-text { height: 272px; margin-top: 4px; font-size: 13.5px; }
+
+/* Figure 2: plot | text | prompt list */
+.viewer2 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 230px; gap: 32px; align-items: start; font-family: var(--font-sans); }
+.viewer2-text .replay-text { height: 288px; }
+.viewer2-text .muted { color: #8a8a83; }
+.viewer2-list { display: flex; flex-direction: column; height: 380px; border-left: 1px solid #ecebe6; padding-left: 14px; }
+.viewer2-list-head { display: flex; justify-content: space-between; padding: 0 0 6px; color: #45453f; font-size: 12.5px; font-weight: 600; }
+.viewer2-list-head span { color: #8a8a83; font-weight: 400; }
+.viewer2-items { flex: 1; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+.viewer2-items button { display: flex; width: 100%; gap: 8px; align-items: baseline; padding: 5px 6px; border: 0; border-radius: 4px; background: none; color: #45453f; font: 12.5px/1.35 var(--font-sans); text-align: left; cursor: pointer; }
+.viewer2-items button:hover { background: #f6f5f0; color: #000; }
+.viewer2-items button[aria-selected="true"] { background: #f1f0ea; color: #000; font-weight: 600; }
+.viewer2-items .q { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.viewer2-items .sc { flex: none; color: #8a8a83; font-variant-numeric: tabular-nums; font-weight: 400; }
+@media (max-width: 1100px) { .viewer2 { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } .viewer2-list { grid-column: 1 / -1; height: 220px; border-left: 0; padding-left: 0; } }
+@media (max-width: 880px) { .viewer2 { grid-template-columns: minmax(0, 1fr); gap: 20px; } }
+.text-table tr.no-rule td { border-bottom: 0; }

@@ -335,7 +335,7 @@
     let lastHover = 0;
     const x = d3.scaleLinear().domain([0, n]).range([0, iw]);
     const y = d3.scaleLinear().domain([0, 1]).range([ih, 0]);
-    axes(g, x, y, iw, ih, { yTicks: d3.range(0, 1.01, 0.2), yFormat: d3.format(".1f"), xTicks: d3.range(0, n + 1, narrow ? 100 : 50), xLabel: "rounds of rewrites", yLabel: "score", title: "OpenPangram score", titleY: -16 });
+    axes(g, x, y, iw, ih, { yTicks: d3.range(0, 1.01, 0.2), yFormat: d3.format(".1f"), xTicks: d3.range(0, n + 1, narrow ? 100 : 50), xLabel: "rounds of rewrites", yLabel: "score", title: "OpenPangram score of Inkling 2 Mini generations", titleY: -16 });
 
     g.append("path").attr("d", d3.line().x((_, i) => x(i)).y((v) => y(v))(Q.best)).attr("fill", "none").attr("stroke", COLOR.best).attr("stroke-width", 2.4);
     g.append("circle").attr("cx", x(100)).attr("cy", y(Q.best[100])).attr("r", 3.2).attr("fill", COLOR.best);
@@ -365,138 +365,126 @@
       [200, 0.9996, "Renewable energy matters because it offers a cleaner, more sustainable way to meet growing demand for power while reducing harm to the planet."]] },
   ];
   function tblExamples(el) {
-    let h = `<table class="text-table"><thead><tr><th>Round</th><th>Score</th><th>Opening sentences</th></tr></thead><tbody>`;
+    let h = `<table class="text-table"><thead><tr><th>Round</th><th>Score</th><th>Generation</th></tr></thead><tbody>`;
     for (const ex of README_EXAMPLES) {
       h += `<tr class="prompt-row"><td colspan="3">${esc(ex.q)}</td></tr>`;
-      for (const [r, s, t] of ex.rows) h += `<tr><td class="num">${r}</td><td>${chip(s)}</td><td>${esc(t)}</td></tr>`;
+      for (const [r, s, t] of ex.rows) h += `<tr${r === 1 ? ' class="no-rule"' : ""}><td class="num">${r}</td><td>${chip(s)}</td><td>${esc(t)}</td></tr>`;
     }
     el.innerHTML = h + "</tbody></table>";
   }
 
-  /* ---------- Figure 2: example viewer ---------- */
+  /* ---------- Figure 2: any prompt's search (same layout as Figure 1) ---------- */
   function figViewer(el) {
     const byRow = new Map(EX.map((e) => [e.row, e]));
-    const state = el.__state || (el.__state = { row: 242, round: 200, timer: null });
-    const ex = () => byRow.get(state.row);
-
-    const texts = (e) => {
-      let words = [];
-      return e.steps.map((s) => {
-        const kept = words.slice(0, s.p);
-        const added = s.t ? s.t.split(" ") : [];
-        words = kept.concat(added);
-        return { ...s, kept: kept.join(" "), added: added.join(" "), n: added.length };
-      });
-    };
+    const state = el.__state || (el.__state = { row: 242, pinned: null });
 
     const root = document.createElement("div");
-    root.className = "viewer";
+    root.className = "viewer2";
     el.appendChild(root);
+    const plotEl = document.createElement("div");
+    const side = document.createElement("div");
+    side.className = "viewer2-text";
+    side.innerHTML = `<div class="replay-head"><span class="replay-prompt"></span></div><div class="replay-text"></div><div class="replay-status"></div>`;
+    const [promptEl, textEl, statusEl] = side.children;
+    const listWrap = document.createElement("div");
+    listWrap.className = "viewer2-list";
+    listWrap.innerHTML = `<div class="viewer2-list-head">${EX.length} prompts <span>first → best score</span></div>`;
+    const list = document.createElement("div");
+    list.className = "viewer2-items";
+    list.setAttribute("role", "listbox");
+    list.setAttribute("aria-label", "Prompt");
+    listWrap.appendChild(list);
+    root.append(plotEl, side, listWrap);
 
-    const controls = document.createElement("div");
-    controls.className = "viewer-controls";
-    const sel = document.createElement("select");
-    sel.setAttribute("aria-label", "Prompt");
+    const items = new Map();
     for (const e of [...EX].sort((a, b) => a.q.localeCompare(b.q))) {
-      const o = document.createElement("option");
-      o.value = e.row;
-      const final = Math.min(...e.scores);
-      o.textContent = `${e.q.length > 80 ? e.q.slice(0, 78) + "…" : e.q}  (${e.scores[0].toFixed(2)} → ${final.toFixed(2)})`;
-      sel.appendChild(o);
-    }
-    sel.value = state.row;
-    sel.addEventListener("change", () => { state.row = +sel.value; draw(); });
-    controls.appendChild(sel);
-    for (const [row, label] of [[242, "fruit salad"], [228, "steak"], [345, "renewable energy"]]) {
       const b = document.createElement("button");
       b.type = "button";
-      b.className = "chart-tab";
-      b.textContent = label;
-      b.addEventListener("click", () => { state.row = row; sel.value = row; draw(); });
-      controls.appendChild(b);
+      b.setAttribute("role", "option");
+      b.innerHTML = `<span class="q">${esc(e.q)}</span><span class="sc">${f2(e.scores[0])} → ${f2(Math.min(...e.scores))}</span>`;
+      b.addEventListener("click", () => { state.row = e.row; state.pinned = null; select(); });
+      items.set(e.row, b);
+      list.appendChild(b);
     }
-    root.appendChild(controls);
 
-    const chartEl = document.createElement("div");
-    root.appendChild(chartEl);
+    // Fixed font size; cut at a word with "…" if the answer runs past the box.
+    const fits = () => textEl.scrollHeight <= textEl.clientHeight + 1;
+    function setText(kept, added, color) {
+      const html = (k, a, more) => `<span>${esc(k.join(" "))}</span>${k.length && a.length ? " " : ""}<span style="${color ? `color:${color}` : ""}">${esc(a.join(" "))}</span>${more ? "…" : ""}`;
+      textEl.innerHTML = html(kept, added, false);
+      if (fits()) return;
+      const all = kept.concat(added);
+      let lo = 0, hi = all.length;
+      while (lo < hi) {
+        const mid = Math.ceil((lo + hi) / 2);
+        textEl.innerHTML = html(all.slice(0, Math.min(mid, kept.length)), all.slice(kept.length, Math.max(mid, kept.length)), true);
+        if (fits()) lo = mid; else hi = mid - 1;
+      }
+      textEl.innerHTML = html(all.slice(0, Math.min(lo, kept.length)), all.slice(kept.length, Math.max(lo, kept.length)), true);
+    }
 
-    const slider = document.createElement("div");
-    slider.className = "viewer-slider";
-    slider.innerHTML = `<button type="button" aria-label="Play">▶</button><input type="range" min="0" max="200" step="1" aria-label="Round"><span class="round-label"></span>`;
-    root.appendChild(slider);
-    const [play, range, roundLabel] = [slider.querySelector("button"), slider.querySelector("input"), slider.querySelector(".round-label")];
-    range.addEventListener("input", () => { state.round = +range.value; update(); });
-    play.addEventListener("click", () => {
-      if (state.timer) return stop();
-      if (state.round >= ex().scores.length - 1) state.round = 0;
-      play.textContent = "❚❚";
-      state.timer = setInterval(() => {
-        state.round += 1;
-        if (state.round >= ex().scores.length - 1) stop();
-        update();
-      }, 70);
-    });
-    function stop() { clearInterval(state.timer); state.timer = null; play.textContent = "▶"; }
+    let C;
+    function select() {
+      const e = byRow.get(state.row);
+      items.forEach((b, row) => b.setAttribute("aria-selected", row === state.row));
+      const it = items.get(state.row);
+      list.scrollTop = Math.max(0, it.offsetTop - list.offsetTop - list.clientHeight / 2 + it.offsetHeight / 2);
+      promptEl.textContent = e.q;
 
-    const textEl = document.createElement("div");
-    textEl.className = "viewer-text";
-    root.appendChild(textEl);
-    const meta = document.createElement("div");
-    meta.className = "viewer-meta";
-    root.appendChild(meta);
-
-    let chart;
-    function draw() {
-      const e = ex();
       const n = e.scores.length - 1;
-      range.max = n;
-      state.round = Math.min(state.round, n);
-      chartEl.innerHTML = "";
-      const W = widthOf(chartEl, 640);
-      const m = { top: 10, right: 12, bottom: 34, left: 44 };
-      const { g, iw, ih } = frame(chartEl, W, 170, m);
-      const x = d3.scaleLinear().domain([0, n]).range([0, iw]);
-      const y = d3.scaleLinear().domain([0, 1]).range([ih, 0]);
-      axes(g, x, y, iw, ih, { yTicks: [0, 0.5, 1], yFormat: d3.format(".1f"), xLabel: "round" });
+      let words = [];
+      const steps = e.steps.map((s) => {
+        const kept = words.slice(0, s.p), added = s.t ? s.t.split(" ") : [];
+        words = kept.concat(added);
+        return { ...s, kept, added };
+      });
       const accepted = new Set(e.steps.map((s) => s.r));
       const best = e.scores.map((_, i) => d3.min(e.scores.slice(0, i + 1)));
+
+      plotEl.innerHTML = "";
+      const W = widthOf(plotEl, 560);
+      const m = { top: 40, right: 14, bottom: 46, left: 48 };
+      const { g, iw, ih } = frame(plotEl, W, 380, m);
+      const x = d3.scaleLinear().domain([0, n]).range([0, iw]);
+      const y = d3.scaleLinear().domain([0, 1]).range([ih, 0]);
+      axes(g, x, y, iw, ih, { yTicks: d3.range(0, 1.01, 0.2), yFormat: d3.format(".1f"), xTicks: d3.range(0, n + 1, W < 420 ? 100 : 50), xLabel: "rounds of rewrites", yLabel: "score", title: "OpenPangram score of one prompt", titleY: -16 });
+      g.append("g").selectAll("circle").data(e.scores.map((v, i) => [i, v]).filter(([i]) => !accepted.has(i))).join("circle")
+        .attr("cx", (d) => x(d[0])).attr("cy", (d) => y(d[1])).attr("r", 2).attr("fill", "none").attr("stroke", "#c9c8c2");
       g.append("path").attr("d", d3.line().curve(d3.curveStepAfter).x((_, i) => x(i)).y((v) => y(v))(best))
-        .attr("fill", "none").attr("stroke", COLOR.best).attr("stroke-width", 1.8);
-      g.append("g").selectAll("circle").data(e.scores).join("circle")
-        .attr("cx", (_, i) => x(i)).attr("cy", (v) => y(v)).attr("r", (_, i) => (accepted.has(i) ? 3.2 : 2))
-        .attr("fill", (_, i) => (accepted.has(i) ? COLOR.best : "none"))
-        .attr("stroke", (_, i) => (accepted.has(i) ? "#fff" : "#b9b8b1")).attr("stroke-width", (_, i) => (accepted.has(i) ? 0.8 : 1));
-      const marker = g.append("line").attr("class", "chart-rule").attr("y1", 0).attr("y2", ih).style("stroke", "#45453f").style("stroke-dasharray", null);
+        .attr("fill", "none").attr("stroke", COLOR.best).attr("stroke-width", 2.4);
+      const pinM = g.append("line").attr("class", "chart-rule").attr("y1", 0).attr("y2", ih).style("stroke", "#45453f").style("stroke-dasharray", null);
+      const hovM = g.append("line").attr("class", "chart-rule").attr("y1", 0).attr("y2", ih).style("stroke", "#c9c8c2").style("display", "none");
+      const dots = g.append("g").selectAll("circle").data(e.steps).join("circle")
+        .attr("cx", (s) => x(s.r)).attr("cy", (s) => y(s.s)).attr("r", 3.6)
+        .attr("fill", VERDICT.keep).attr("stroke", "#fff").attr("stroke-width", 1);
+      const at = (event) => Math.max(0, Math.min(n, Math.round(x.invert(d3.pointer(event, g.node())[0]))));
       g.append("rect").attr("class", "chart-hit").attr("width", iw).attr("height", ih).style("cursor", "pointer")
         .on("mousemove", (event) => {
-          const i = Math.max(0, Math.min(n, Math.round(x.invert(d3.pointer(event)[0]))));
-          showTip(`<div class="tip-head">Round ${i}</div>${row(accepted.has(i) ? "Proposal (kept)" : "Proposal", f3(e.scores[i]), accepted.has(i) ? COLOR.best : "#b9b8b1")}${row("Best so far", f3(best[i]), COLOR.best)}<div class="tip-sub">click to show this round</div>`, event);
+          const i = at(event);
+          hovM.style("display", null).attr("x1", x(i)).attr("x2", x(i));
+          showTip(`<div class="tip-head">Round ${i}</div>${row(accepted.has(i) ? "proposal (kept)" : "proposal", f3(e.scores[i]), accepted.has(i) ? VERDICT.keep : "#c9c8c2")}${row("best", f3(best[i]), COLOR.best)}`, event);
+          show(i);
         })
-        .on("mouseleave", hideTip)
-        .on("click", (event) => { stop(); state.round = Math.max(0, Math.min(n, Math.round(x.invert(d3.pointer(event)[0])))); update(); });
-      chart = { x, marker, best, steps: texts(e), accepted };
-      update();
+        .on("mouseleave", () => { hovM.style("display", "none"); hideTip(); show(state.pinned); })
+        .on("click", (event) => { state.pinned = at(event); show(state.pinned); });
+      if (state.pinned == null) state.pinned = n;
+      C = { n, steps, best, accepted, pinM, dots, x };
+      show(state.pinned);
     }
 
-    function update() {
-      const e = ex();
-      const { x, marker, best, steps, accepted } = chart;
-      const r = state.round;
-      range.value = r;
-      roundLabel.textContent = `round ${r} / ${e.scores.length - 1}`;
-      marker.attr("x1", x(r)).attr("x2", x(r));
+    // the best answer as of round r: kept prefix in black, the text written at that rewrite in green
+    function show(r) {
+      const { steps, best, pinM, dots, x } = C;
+      pinM.attr("x1", x(state.pinned)).attr("x2", x(state.pinned));
       let k = 0;
       while (k + 1 < steps.length && steps[k + 1].r <= r) k++;
       const s = steps[k];
-      textEl.innerHTML = s.r === 0
-        ? `<span>${esc(s.added)}</span>`
-        : `<span class="kept">${esc(s.kept)}</span>${s.kept ? " " : ""}<span class="new">${esc(s.added)}</span>`;
-      meta.innerHTML = `<span>Best so far: ${chip(best[r], 3)} from round <b>${s.r}</b></span>` +
-        (s.r === 0 ? `<span>first answer</span>` : `<span><span class="legend-key" style="background:#fcebcf"></span>kept ${s.p} words, regenerated ${s.n}</span>`) +
-        `<span>Proposal at round ${r}: <b>${f3(e.scores[r])}</b>${accepted.has(r) && r ? " (kept)" : ""}</span>` +
-        `<span>${k} of ${e.scores.length - 1} rewrites kept so far</span>`;
+      dots.attr("r", (d) => (d.r === s.r ? 5 : 3.6));
+      setText(s.kept, s.added, s.r === 0 ? null : VERDICT.keep);
+      statusEl.innerHTML = `<span class="replay-round">Round ${r}</span>OpenPangram score: ${f2(best[r])} ` +
+        `<span class="muted">(${s.r === 0 ? "first answer" : `rewrite ${k} of ${steps.length - 1}, from round ${s.r}`})</span>`;
     }
-    draw();
+    select();
   }
 
   /* ---------- Figure 3: smoothed distributions of per-prompt best score ---------- */
@@ -735,7 +723,6 @@
     for (const [id, fn] of Object.entries(FIGS)) {
       const el = document.getElementById(id);
       if (!el || (onlyResponsive && STATIC.has(id))) continue;
-      if (el.__state && el.__state.timer) continue; // don't interrupt the Figure 2 player
       if (el.__cleanup) el.__cleanup();
       el.innerHTML = "";
       fn(el);
