@@ -574,7 +574,7 @@
     const obsCross = Q.best.findIndex((v) => v < H);
     const { main, width } = withLegendRight(el, 880, [
       { key: "obs", label: "Observed", color: COLOR.best },
-      { key: "f100", label: "Fit to first 100", color: COLOR.fit100, dash: true },
+      { key: "f100", label: "Extrapolation\n(first 100 rewrites)", color: COLOR.fit100, dash: true },
       { key: "human", label: "human text", color: "#8a8a83", dash: true },
     ]);
     const m = { top: 56, right: 16, bottom: 46, left: 50 };
@@ -584,26 +584,22 @@
     const y = d3.scaleLog().domain([0.07, 1]).range([ih, 0]);
     const ticks = [10, 20, 50, 100, 200, 500, 1000, 2000, 5000].filter((v) => v < horizon);
     axes(g, x, y, iw, ih, { xTicks: ticks, xFormat: logTick, yTicks: [0.07, 0.1, 0.2, 0.3, 0.5, 0.7, 1], yFormat: d3.format("~g"), xLabel: "rounds of rewrites (log scale)", yLabel: "OpenPangram score (log scale)" });
-    const topTicks = iw < 420 ? ticks.filter((v) => v !== 500 && v !== 20 && v !== 1000) : ticks; // room for the wider spend labels
-    topAxis(g, x, topTicks, topTicks.map((v) => (v <= n ? usd(Q.spend[v]) : `~${usd(spendAt(Q.spend, v))}`)), iw, "Tinker spend");
+    // a spend label above every round tick; shorter labels when the chart is narrow
+    const spendLabel = (v) => { const sp = v <= n ? Q.spend[v] : spendAt(Q.spend, v); return iw < 420 ? `$${sp < 10 ? sp.toFixed(1) : Math.round(sp)}` : usd(sp); };
+    topAxis(g, x, ticks, ticks.map(spendLabel), iw, "Tinker spend");
 
     humanRule(g, iw, y, H, "", "#8a8a83");
     const ln = d3.line().x((d) => x(d[0])).y((d) => y(d[1]));
     g.append("path").attr("d", ln(fitPath(F, 10, horizon))).attr("fill", "none").attr("stroke", COLOR.fit100).attr("stroke-width", 1.8).attr("stroke-dasharray", "2 3");
     g.append("path").attr("d", ln(d3.range(10, n + 1).map((i) => [i, Q.best[i]]))).attr("fill", "none").attr("stroke", COLOR.best).attr("stroke-width", 2.4);
-    g.append("line").attr("x1", x(100)).attr("x2", x(100)).attr("y1", 0).attr("y2", ih).attr("stroke", "#c9c8c2").attr("stroke-dasharray", "3 3");
-    g.append("text").attr("x", x(100) - 4).attr("y", 12).attr("text-anchor", "end").attr("fill", "#8a8a83").style("font", "11.5px var(--font-sans)").text("fit ends");
 
     const narrow = iw < 420;
-    // one note: at the round the observed curve crosses the human-text line, the fit's score error and the cost it implied
+    // one note: the extrapolation's score at the round the observed curve crosses the human-text line
     const obs = Q.best[obsCross], pred = F.at(obsCross);
-    g.append("line").attr("x1", x(obsCross)).attr("x2", x(obsCross)).attr("y1", y(obs)).attr("y2", y(pred)).attr("stroke", "#45453f").attr("stroke-width", 1);
-    g.append("circle").attr("cx", x(obsCross)).attr("cy", y(obs)).attr("r", 3).attr("fill", COLOR.best);
-    g.append("circle").attr("cx", x(obsCross)).attr("cy", y(pred)).attr("r", 3).attr("fill", COLOR.fit100);
-    g.append("circle").attr("cx", x(predCross)).attr("cy", y(H)).attr("r", 3).attr("fill", COLOR.fit100);
+    g.append("circle").attr("cx", x(obsCross)).attr("cy", y(pred)).attr("r", 3.5).attr("fill", COLOR.fit100);
     const e = d3.format("+.1%")((pred - obs) / obs);
-    handNote(g, `below human text after ${comma(obsCross)} rewrites:\npredicted ~${usd(spendAt(Q.spend, predCross))}, actual ${usd(Q.spend[obsCross])}\nscore ${f3(pred)} predicted vs. ${f3(obs)} (${e} error)`,
-      narrow ? [x(120), y(0.5)] : [x(260), y(0.45)], [x(obsCross) - 3, y(Math.sqrt(obs * pred)) - 6], "middle", -0.12);
+    handNote(g, `extrapolation predicted ${f3(pred)} score\nafter ${d3.format(".2~s")(obsCross).replace("k", "K")} rewrites, ${f3(obs)} actual\n(${e} error)`,
+      narrow ? [x(300), y(0.66)] : [x(520), y(0.66)], [x(obsCross) - 5, y(pred) - 8], "middle", -0.15);
     hover(g, iw, ih, x, (i) => [{ v: Q.best[i], c: COLOR.best }, { v: F.at(i), c: COLOR.fit100 }], y,
       (i) => `<div class="tip-head">Round ${i}</div>${row("observed", f3(Q.best[i]), COLOR.best)}${row("fit", f3(F.at(i)), COLOR.fit100)}${row("spend", usd(Q.spend[i]))}`, [10, n]);
   }

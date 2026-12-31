@@ -64,7 +64,7 @@
           <p id="sidenote-2"><span class="sn-num">2</span><a href="https://arxiv.org/abs/1412.6572">Explaining and Harnessing Adversarial Examples</a> (Goodfellow et al., 2015)</p>
           <p id="sidenote-3"><span class="sn-num">3</span><a href="https://www.youtube.com/watch?v=umfeF0Dx-r4">Lessons from 10 Years of Adversarial Machine Learning</a>, a talk by Nicholas Carlini.</p>
         </aside>
-        <p>Classifiers are susceptible to adversarial attacks.<sup><a href="#sidenote-1">1</a>, <a href="#sidenote-2">2</a></sup> Even simple adversarial attacks have been famously challenging to defend against.<sup><a href="#sidenote-3">3</a></sup> In this post, I will present a simple adversarial attack on an open-source AI text detection classifier.</p>
+        <p>Classifiers are susceptible to adversarial attacks.<sup><a href="#sidenote-1">1</a>, <a href="#sidenote-2">2</a></sup> Even simple adversarial attacks have been famously challenging to defend against.<sup><a href="#sidenote-3">3</a></sup> In this post, I will present a simple adversarial attack on open-source AI text detection classifiers.</p>
       </div>
 
       <p><em>Note: This is an informal research update! I only present initial experiments. This allows me to discuss ideas without as much polish as a formal release.</em></p>
@@ -95,13 +95,13 @@
         <p>My experiments use Inkling 2 Mini<sup><a href="#sidenote-7">7</a></sup> with Alpaca prompts<sup><a href="#sidenote-8">8</a></sup> and the OpenPangram RoBERTa classifier.<sup><a href="#sidenote-9">9</a></sup> The 128 Alpaca prompts in <a class="ref" href="#fig-quest">Figure&nbsp;1</a> cost $27.71 using Tinker for 2,000 rounds, and cost $25.59 (1,602 rounds) to rewrite below the human baseline.</p>
       </div>
 
-      <p>For generating with Inkling, I use the system prompt: <code>Talk like a human. Answer briefly, within 250 words</code>. The resampling technique uses QUEST, which is a simple greedy Metropolis&ndash;Hastings rule: we randomly cut the generation, resample, and keep the new (proposed) generation if achieves a lower OpenPangram score.</p>
+      <p>For generating with Inkling, I use the system prompt: <code>Talk like a human. Answer briefly, within 250 words</code>. The resampling technique uses QUEST, which is a simple greedy Metropolis&ndash;Hastings rule: we randomly cut the generation, resample, and keep the proposed generation if achieves a lower OpenPangram score.</p>
 
       <div class="paragraph-with-sidenote">
         <aside class="sidenote">
           <p id="sidenote-10"><span class="sn-num">10</span><a href="https://huggingface.co/datasets/databricks/databricks-dolly-15k">databricks/databricks-dolly-15k</a></p>
         </aside>
-        <p>For the human baseline, I use the 1.7K human-written prompt and response pairs from Databricks Dolly.<sup><a href="#sidenote-10">10</a></sup> This was an internal effort to manually write InstructGPT-style SFT examples, and score 0.11, 0.02 and 0.13 on OpenPangram, Anagram and IdeaLens 2 respectively.</p>
+        <p>For the human baseline, I use the 1.7K human-written prompt and response pairs from Databricks Dolly.<sup><a href="#sidenote-10">10</a></sup> Dolly was an internal Databricks effort to manually write InstructGPT-style SFT examples, and score 0.11, 0.02 and 0.13 on OpenPangram, Anagram and IdeaLens 2 respectively.</p>
       </div>
 
       <h2 id="examples">Examples</h2>
