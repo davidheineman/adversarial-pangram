@@ -35,7 +35,10 @@ body {
   color: var(--color-ink);
   font-family: var(--font-serif);
   text-rendering: optimizeLegibility;
+  transition: opacity 0.2s ease;
 }
+/* Hidden until the figures have drawn and the fonts are in (figures.js), so the page doesn't jump while loading. */
+html.is-loading body { opacity: 0; }
 a { color: inherit; }
 
 .site-header {
@@ -503,3 +506,5 @@ a { color: inherit; }
 .viewer2-list-head .sorts button.is-on { color: #000; font-weight: 700; text-decoration: none; }
 .text-table.is-compact td { padding: 3px 8px; border-bottom: 0; }
 .text-table.is-compact tbody tr:first-child td { padding-top: 7px; }
+/* \david{...} comments from the LaTeX source */
+.david { color: #c0392b; font-weight: 600; }

@@ -5,7 +5,11 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Fooling open-source Pangram with $40 in Tinker credits</title>
-  <meta name="description" content="You can adversarially attack Pangram&rsquo;s AI text detection classifier. You can even fine-tune Inkling 2 Mini to evade the Pangram classifier for less than $40 in API credits.">
+  <meta name="description" content="You can adversarially attack open-source AI text detection classifiers. You can even fine-tune Inkling 2 Mini to evade the Pangram classifier for less than $40 in API credits.">
+  <script>
+    document.documentElement.classList.add("is-loading");
+    setTimeout(() => document.documentElement.classList.remove("is-loading"), 3000);
+  </script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Source+Serif+4:ital,opsz,wght@0,8..60,200..900;1,8..60,200..900&family=Kalam:wght@300;400&display=swap">
@@ -29,7 +33,7 @@
   <main class="post">
     <header class="hero">
       <h1>Fooling open-source Pangram with $40 in Tinker credits</h1>
-      <p class="subtitle">You can adversarially attack Pangram&rsquo;s AI text detection classifier. You can even fine-tune Inkling 2 Mini to evade the Pangram classifier for less than $40 in API credits.</p>
+      <p class="subtitle">You can adversarially attack open-source AI text detection classifiers. You can even fine-tune Inkling 2 Mini to evade the Pangram classifier for less than $40 in API credits.</p>
       <div class="byline">David Heineman</div>
       <time datetime="2026-12-30">DECEMBER 30, 2026</time>
     </header>
@@ -39,8 +43,8 @@
         <div id="fig-quest"></div>
         <div id="fig-replay"></div>
       </div>
-      <p class="figure-label">Figure 1. Mean OpenPangram score over 2,000 rounds of rewrites (left), and one prompt&rsquo;s rewrites (right).</p>
-      <figcaption><span class="cnote">[Inkling 2 Mini on 128 Alpaca prompts. Left: the mean over prompts of the best answer&rsquo;s score after each round. Right: each round cuts the current best answer at the dashed line, regenerates the rest, and keeps the new answer (green) only if OpenPangram scores it lower. A rejected answer is red. Hover over the left plot to pause the replay and show that round&rsquo;s proposal and verdict. The replay covers the first 200 rounds; past them, hovering shows the prompt&rsquo;s best answer so far. The dashed line is the mean score of human-written answers (<a href="#setup">Setup</a>). &ndash;Claude]</span></figcaption>
+      <p class="figure-label">Figure 1. OpenPangram score of Inkling 2 Mini generations on <span class="david">[x]</span> prompts after 2,000 rounds of rewrites.</p>
+      <figcaption>In this post, we use a simple resampling method to rewrite generations from Inkling 2 Mini to fool OpenPangram: we regenerate random suffixes, accepting the new generation if the classifier score improves.</figcaption>
     </figure>
 
     <div class="blog-content">
@@ -59,7 +63,7 @@
           <p id="sidenote-1"><span class="sn-num">1</span><a href="https://arxiv.org/abs/2406.00049">QUEST: Quality-Aware Metropolis-Hastings Sampling for Machine Translation</a> (Faria et al., 2024)</p>
           <p id="sidenote-2"><span class="sn-num">2</span><a href="https://arxiv.org/abs/2510.03154">EditLens: Quantifying the Extent of AI Editing in Text</a> (Thai et al., 2025). <a href="https://www.pangram.com/blog/introducing-open-pangram">Introducing Open Pangram</a>; <a href="https://github.com/pangramlabs/EditLens">pangramlabs/EditLens</a></p>
         </aside>
-        <p>In the above figure, I use QUEST&rsquo;s<sup><a href="#sidenote-1">1</a></sup> Monte Carlo sampling method against OpenPangram:<sup><a href="#sidenote-2">2</a></sup> the model generates a continuation, we randomly cut, regenerate, score, keep the generation with the lower Pangram score, and repeat. Using Inkling 2 Mini with 128 prompts, <strong>I can drop the average OpenPangram score from 0.87 to 0.35 after 100 rounds of rewrites</strong>.</p>
+        <p>In the above figure, I use the Monte Carlo sampling method from QUEST<sup><a href="#sidenote-1">1</a></sup> against OpenPangram:<sup><a href="#sidenote-2">2</a></sup> the model generates a continuation, we randomly cut, regenerate, score, keep the generation with the lower Pangram score, and repeat. Using Inkling 2 Mini with 128 prompts, <strong>I can drop the average OpenPangram score from 0.87 to 0.35 after 100 rounds of rewrites</strong>.</p>
       </div>
 
       <div class="paragraph-with-sidenote">
@@ -72,8 +76,6 @@
       </div>
 
       <p><span class="cnote">[The run behind <a class="ref" href="#fig-quest">Figure&nbsp;1</a> goes from 0.88 to 0.32 after 100 rounds and costs $1.36 for 100 rounds. $0.67 is the spend at about round 50. &ndash;Claude]</span></p>
-
-      <p>All code written by AI.</p>
 
       <h2 id="setup">Setup</h2>
 
@@ -196,6 +198,10 @@
           </ul></li>
         </ul>
       </div>
+
+      <h2>Acknowledgments</h2>
+
+      <p>I used Claude Opus to write and run experiments. I did not use AI for the ideation and write-up.</p>
 
       <h2 id="appendix">Appendix</h2>
 

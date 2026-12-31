@@ -29,6 +29,7 @@ IGNORED_COMMANDS = {
 BLOCK_COMMANDS = {"webfigure", "webdiagram", "leadfigure", "webcitation", "webtable", "appendix",
                   *IGNORED_COMMANDS}
 CITE_COMMANDS = {"cite", "citep", "citet", "citenote"}
+MACRO_DEFINITION = re.compile(r"\s*\\(?:re)?newcommand\b")
 SPLIT = "\\blogsplit"
 # Citations sit before punctuation in the LaTeX, but sidenote markers read better after it.
 SIDENOTE_BEFORE_PUNCT = re.compile(
@@ -222,7 +223,7 @@ class Renderer:
             todo = sorted(s for s in pending if s not in self.cache)
             if not todo:
                 break
-            ast = json.loads(pandoc(["-f", "latex+raw_tex", "-t", "json"],
+            ast = json.loads(pandoc(["-f", "latex+raw_tex-latex_macros", "-t", "json"],
                                     f"\n\n{SPLIT}\n\n".join(todo)))
             chunks, current = [], []
             for block in ast["blocks"]:
@@ -350,6 +351,8 @@ class Renderer:
         return ""
 
     def raw_inline(self, raw):
+        if MACRO_DEFINITION.match(raw):
+            return ""  # macro definitions (e.g. \david in main.tex) are for the PDF; the renderer knows the macros
         out, rest = "", raw
         while rest.strip():
             name, opt, args, rest = parse_command(rest)
@@ -664,6 +667,8 @@ class Renderer:
         return f"<{tag}{id_attr}>{text}</{tag}>"
 
     def command_block(self, raw, in_note=False):
+        if MACRO_DEFINITION.match(raw):
+            return ""
         env = re.match(r"\s*\\begin\{tldr\}(.*)\\end\{tldr\}\s*$", raw, re.S)
         if env:
             items = self.snippet_blocks("\\begin{itemize}" + env.group(1) + "\\end{itemize}")
@@ -758,7 +763,7 @@ def main():
     args = parser.parse_args()
 
     source = args.tex.read_text()
-    doc = json.loads(pandoc(["-f", "latex+raw_tex", "-t", "json"], source))
+    doc = json.loads(pandoc(["-f", "latex+raw_tex-latex_macros", "-t", "json"], source))
     bib_path = args.tex.parent / "refs.bib"
     bib = {e["id"]: e for e in json.loads(pandoc([str(bib_path), "-t", "csljson"]))} if bib_path.exists() else {}
     if bib_path.exists():

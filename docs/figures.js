@@ -666,14 +666,20 @@
   }
 
   /* ---------- Figure 4: DPO ---------- */
-  function figDpo(el) {
-    const run = { label: "Inkling 2 Mini", color: COLOR.best, data: D.dpo.hero };
-    const { main, width } = withLegendRight(el, 1060, [run]);
+  const DPO_COLORS = ["#E9A23B", "#3295B2", "#C94F60", "#64A68A", "#9873B9"];
+  function figDpo(el) { dpoPanels(el, [{ label: "Inkling 2 Mini", color: COLOR.best, data: D.dpo.hero }]); }
+  function figDpoRuns(el) {
+    if (!D.dpo_runs) return;
+    dpoPanels(el, Object.values(D.dpo_runs).map((r, i) => ({ label: r.label, color: DPO_COLORS[i % DPO_COLORS.length], data: r })));
+  }
+  function dpoPanels(el, runs) {
+    const run = runs[0];
+    const { main, width } = withLegendRight(el, 1060, [...runs, { label: "human text", color: "#8a8a83", dash: true }]);
     const grid = document.createElement("div");
     grid.className = "panel-row";
     main.appendChild(grid);
     grid.style.width = `${width}px`;
-    const xmax = d3.max(run.data.loss, (d) => d[0]);
+    const xmax = d3.max(runs, (q) => d3.max(q.data.loss, (d) => d[0]));
     const panels = [
       { key: "loss", title: "DPO train loss", ylab: "loss", width: 1.0 },
       { key: "val", title: "OpenPangram score on held-out prompts", ylab: "score", width: 2.0 },
@@ -686,23 +692,27 @@
       const { g, iw, ih } = frame(cell, cellW, 270, m);
       const arr = run.data[p.key];
       const x = d3.scaleLinear().domain([0, xmax]).range([0, iw]);
-      const ext = d3.extent(arr, (d) => d[1]);
+      const ext = d3.extent(runs.flatMap((q) => q.data[p.key]), (d) => d[1]);
       if (p.key === "val") ext[0] = Math.min(ext[0], HU.openpangram.mean);
       const y = d3.scaleLinear().domain(ext).nice().range([ih, 0]);
-      axes(g, x, y, iw, ih, { xTicks: d3.range(0, xmax + 1, 500000), xFormat: tokens, yFormat: d3.format(".1f"), yCount: 5, xLabel: "train tokens", yLabel: p.ylab, title: p.title });
-      if (p.key === "val") humanRule(g, iw, y, HU.openpangram.mean);
-      g.append("path").attr("d", d3.line().x((d) => x(d[0])).y((d) => y(d[1]))(arr)).attr("fill", "none").attr("stroke", run.color).attr("stroke-width", p.width);
+      axes(g, x, y, iw, ih, { xTicks: d3.range(0, xmax + 1, xmax > 2.5e6 ? 1000000 : 500000), xFormat: tokens, yFormat: d3.format(".1f"), yCount: 5, xLabel: "train tokens", yLabel: p.ylab, title: p.title });
+      if (p.key === "val") humanRule(g, iw, y, HU.openpangram.mean, "", "#8a8a83");
+      for (const q of runs) {
+        g.append("path").attr("d", d3.line().x((d) => x(d[0])).y((d) => y(d[1]))(q.data[p.key])).attr("fill", "none").attr("stroke", q.color).attr("stroke-width", p.width);
+      }
       const rule = g.append("line").attr("class", "chart-rule").attr("y1", 0).attr("y2", ih).style("display", "none");
-      const dot = g.append("circle").attr("r", 3.2).attr("fill", run.color).attr("stroke", "#fff").style("display", "none");
+      const dots = g.append("g").attr("class", "chart-focus");
       g.append("rect").attr("class", "chart-hit").attr("width", iw).attr("height", ih)
         .on("mousemove", (event) => {
           const t = x.invert(d3.pointer(event)[0]);
-          const d = arr[d3.minIndex(arr, (q) => Math.abs(q[0] - t))];
-          rule.style("display", null).attr("x1", x(d[0])).attr("x2", x(d[0]));
-          dot.style("display", null).attr("cx", x(d[0])).attr("cy", y(d[1]));
-          showTip(`<div class="tip-head">${p.title}</div>${row(`${d3.format(".3s")(d[0])} tokens`, f3(d[1]), run.color)}`, event);
+          const near = runs.map((q) => { const a = q.data[p.key]; return { q, d: a[d3.minIndex(a, (v) => Math.abs(v[0] - t))] }; })
+            .filter(({ d }) => Math.abs(d[0] - t) < xmax * 0.03);
+          rule.style("display", null).attr("x1", x(t)).attr("x2", x(t));
+          dots.selectAll("circle").data(near).join("circle").attr("r", 3.2).attr("cx", ({ d }) => x(d[0])).attr("cy", ({ d }) => y(d[1]))
+            .attr("fill", ({ q }) => q.color).attr("stroke", "#fff");
+          showTip(`<div class="tip-head">${p.title}, ${d3.format(".3s")(t)} tokens</div>` + near.map(({ q, d }) => row(q.label, f3(d[1]), q.color)).join(""), event);
         })
-        .on("mouseleave", () => { rule.style("display", "none"); dot.style("display", "none"); hideTip(); });
+        .on("mouseleave", () => { rule.style("display", "none"); dots.selectAll("*").remove(); hideTip(); });
     }
   }
 
@@ -720,7 +730,9 @@
     ] },
   ];
   function dpoSamples(el) {
-    el.innerHTML = DPO_SAMPLES.map((d) => {
+    // samples from the current Figure 4 model (data), else the README's original examples
+    const samples = D.dpo_samples ? D.dpo_samples.map((d) => ({ q: d.q, s: d.s, paras: [[false, d.text]] })) : DPO_SAMPLES;
+    el.innerHTML = samples.map((d) => {
       const body = d.paras.map((p) => {
         if (typeof p[2] === "string") return `<p>${esc(p[1])}<mark>${esc(p[2])}</mark></p>`;
         return p[0] ? `<p><mark>${esc(p[1])}</mark></p>` : `<p>${esc(p[1])}</p>`;
@@ -760,7 +772,7 @@
   const FIGS = {
     "fig-replay": figReplay, "fig-quest": figQuest, "tbl-examples": tblExamples, "fig-viewer": figViewer,
     "fig-extrap": figExtrap, "fig-dpo": figDpo, "dpo-samples": dpoSamples, "fig-anagram": figAnagram,
-    "fig-methods": figMethods,
+    "fig-methods": figMethods, "fig-dpo-runs": figDpoRuns,
   };
   const STATIC = new Set(["tbl-examples", "dpo-samples"]);
   function renderAll(onlyResponsive) {
@@ -772,9 +784,15 @@
       fn(el);
     }
   }
-  renderAll(false);
-  // text boxes are fit by measuring, so measure again once the web fonts are in
-  if (document.fonts && document.fonts.status !== "loaded") document.fonts.ready.then(() => renderAll(true));
+  try {
+    renderAll(false);
+  } finally {
+    // reveal the page (hidden by the inline script in the head) once the fonts are in
+    const reveal = () => requestAnimationFrame(() => document.documentElement.classList.remove("is-loading"));
+    // text boxes are fit by measuring, so measure again once the web fonts are in
+    if (document.fonts && document.fonts.status !== "loaded") document.fonts.ready.then(() => { renderAll(true); reveal(); }, reveal);
+    else reveal();
+  }
   let lastW = innerWidth;
   let t;
   addEventListener("resize", () => {
