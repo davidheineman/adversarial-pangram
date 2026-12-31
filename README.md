@@ -1,3 +1,5 @@
+<!-- Agents should not write to the README! Please only write to AGENTS.md -->
+
 ## an adversarial attack for pangram
 
 <p align="center">
