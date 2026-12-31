@@ -120,14 +120,14 @@
 
       <h2 id="extrapolation">Rewrite cost is predictable, empirically</h2>
 
-      <p>I also observed that revisions scale in a log-log relationship with increased compute. Here, I fit a power law to the a few initial rounds of revision and extrapolate the cost of rewriting a set of samples to match the human baseline. Using the first 100 rounds of rewrites, $1.36 in cost, my extrapolation to the human baseline predicts a $32.29 (2,331 rounds) cost of revision, where the observed cost was $25.59 (1,602 rounds): a <span class="cnote">[26 &ndash;Claude]</span>% relative error.</p>
+      <p>I also observed that revisions scale in a log-log relationship with increased compute. Here, I fit a power law to the a few initial rounds of revision and extrapolate the cost of rewriting a set of samples to match the human baseline. Using the first 100 rounds of rewrites, $1.36 in cost, my extrapolation to the human baseline predicts a $32.29 (2,331 rounds) cost of revision, where the observed cost was $25.59 (1,602 rounds): a 26% relative error.</p>
 
       <p>This extrapolation isn&rsquo;t <em>amazing</em> (it&rsquo;s not quite as good as our scaling law extrapolations), but it&rsquo;s surprising that we can perform any extrapolation at all.</p>
 
       <figure id="fig-extrap-figure" class="figure">
         <div id="fig-extrap"></div>
         <p class="figure-label">Figure 3. Power-law extrapolation of revision cost from 100 rounds to the human baseline.</p>
-        <figcaption>We fit a power-law to predict the cost of generating samples which fool OpenPangram (dashed line). Our extrapolation uses <span class="cnote">[5 &ndash;Claude]</span>% of the full cost and achieves a <span class="cnote">[26 &ndash;Claude]</span>% relative error.</figcaption>
+        <figcaption>We fit a power-law to predict the cost of generating samples which fool OpenPangram (dashed line). Our extrapolation uses 5% of the full cost and achieves a 26% relative error.</figcaption>
       </figure>
 
       <h2 id="dpo">Fine-tuning with DPO</h2>
@@ -140,7 +140,7 @@
         <p>Finally, you can fine-tune Inkling to fool the classifier: I use this resampling procedure with Inkling 2 Mini to generate 1M tokens of DPO pairs .<sup><a href="#sidenote-11">11</a></sup> I then fine-tune Inkling 2 Mini on the DPO pairs, achieving a 0.2 average score on held-out AlpacaEval prompts.<sup><a href="#sidenote-12">12</a></sup> The total cost of data gen and DPO training was less than $40 using Tinker.</p>
       </div>
 
-      <p>We use the initial response as the rejected response, and the response after <span class="cnote">[200 &ndash;Claude]</span> rounds of revision as the accepted response.</p>
+      <p>We use the initial response as the rejected response, and the response after 200 rounds of revision as the accepted response.</p>
 
       <p>We use DPO on Tinker (84K tokens is $0.17 for 1 epoch. We&rsquo;ll do 3 epochs, taking ~30min). We eval with 32 prompts from AlpacaEval using RoBERTa for val accuracy. We generate 1M token DPO (est. $5.71). <span class="cnote">[Actual: 1,532 pairs (1.1M tokens per epoch), 3 epochs, $5.49 of training plus at most $2.62 of validation, and validation on 128 held-out AlpacaEval prompts. Data generation cost $31.17, so the total is $39.28. &ndash;Claude]</span></p>
 
@@ -178,7 +178,7 @@
 
       <h2 id="next">Next steps</h2>
 
-      <p><strong>Attack Pangram.</strong> I&rsquo;d be interested to scale-up this experiment to the Pangram API. However, Pangram is quite pricey. <span class="cnote">[At $0.05 per 100 words, Figure 1 (256K scores of ~190-word answers) would cost about $30K, or $24K to reach the human baseline. The DPO data (283K scores over 1,536 prompts) would cost about $34K. Pangram&rsquo;s bulk API is 20% cheaper. &ndash;Claude]</span></p>
+      <p><strong>Attack Pangram.</strong> I&rsquo;d be interested to scale-up this experiment to the Pangram API. However, Pangram is quite pricey. Pangram costs $0.05 for 100 words, so simply reproducing Figure 1 () <span class="cnote">[At $0.05 per 100 words, Figure 1 (256K scores of ~190-word answers) would cost about $30K, or $24K to reach the human baseline. The DPO data (283K scores over 1,536 prompts) would cost about $34K. Pangram&rsquo;s bulk API is 20% cheaper. &ndash;Claude]</span></p>
 
       <div class="paragraph-with-sidenote">
         <aside class="sidenote">
