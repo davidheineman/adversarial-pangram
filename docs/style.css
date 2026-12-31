@@ -465,3 +465,9 @@ a { color: inherit; }
 .replay-picks .chart-tab { font: 12px var(--font-sans); }
 .has-legend-right .chart-legend.is-vertical .legend-key { width: 14px; height: 9px; }
 @media (max-width: 699px) { .has-legend-right .chart-legend.is-vertical { column-gap: 14px; } }
+
+/* header: homepage link on the left, source on the right (as on in-case-you-missed-it) */
+.site-header { justify-content: space-between; }
+.site-source { text-decoration: none; }
+.site-source:hover { text-decoration: underline; text-underline-offset: 4px; }
+@media (max-width: 699px) { .site-header { min-height: 72px; padding: 14px 0; } }
