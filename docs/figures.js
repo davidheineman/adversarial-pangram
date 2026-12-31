@@ -541,125 +541,128 @@
   }
 
   /* ---------- Figure 3: extrapolation ---------- */
-  const fitLine = (f, x0) => {
-    const stop = f.zero ?? 10000;
-    return d3.range(0, 61).map((k) => {
-      const xv = x0 * Math.pow(stop / x0, k / 60);
-      return [xv, Math.max(0, f.y_end + f.slope * Math.log(xv / f.end))];
-    });
+  // Power law (a straight line on log-log axes) through rounds `start`..`end`, anchored at round `end`.
+  function powerFit(curve, end, start = 5) {
+    const x0 = Math.log(end), y0 = Math.log(curve[end]);
+    const xs = d3.range(start, end + 1);
+    const slope = d3.sum(xs, (i) => (Math.log(i) - x0) * (Math.log(curve[i]) - y0)) / d3.sum(xs, (i) => (Math.log(i) - x0) ** 2);
+    const at = (r) => curve[end] * Math.pow(r / end, slope);
+    const reach = (v) => end * Math.pow(v / curve[end], 1 / slope); // rounds at which the fit reaches score v
+    return { end, slope, at, reach };
+  }
+  const fitPath = (f, from, to) => d3.range(0, 61).map((k) => { const xv = from * Math.pow(to / from, k / 60); return [xv, f.at(xv)]; });
+  // spend after r rounds: observed while r is in range, else extrapolated at the average cost per round
+  const spendAt = (spend, r) => {
+    const n = spend.length - 1;
+    return r <= n ? spend[Math.round(r)] : spend[n] + (spend[n] - spend[5]) / (n - 5) * (r - n);
   };
+
   function figExtrap(el) {
     const Q = D.quest;
     const n = Q.best.length - 1;
-    const F100 = Q.fits["100"];
+    const H = HU.openpangram.mean;
+    const F = powerFit(Q.best, 100);
+    const predCross = F.reach(H);
+    const obsCross = Q.best.findIndex((v) => v < H);
     const { main, width } = withLegendRight(el, 880, [
       { key: "obs", label: "Observed", color: COLOR.best },
       { key: "f100", label: "Fit to first 100", color: COLOR.fit100, dash: true },
+      { key: "human", label: "human text", color: "#8a8a83", dash: true },
     ]);
     const m = { top: 56, right: 16, bottom: 46, left: 50 };
     const { g, iw, ih } = frame(main, width, 340, m);
-    const horizon = Math.max(F100.zero, n) * 1.15;
+    const horizon = Math.max(predCross, n) * 1.25;
     const x = d3.scaleLog().domain([5, horizon]).range([0, iw]);
-    const y = d3.scaleLinear().domain([0, 0.8]).range([ih, 0]);
-    const ticks = [5, 10, 20, 50, 100, 200, 500, 1000, 2000].filter((v) => v < horizon);
-    axes(g, x, y, iw, ih, { xTicks: ticks, xFormat: logTick, yTicks: d3.range(0, 0.81, 0.1), yFormat: d3.format(".1f"), xLabel: "rounds of rewrites (log scale)", yLabel: "OpenPangram score" });
-    // past the observed rounds, spend is projected at the average marginal cost (as for the fit labels)
-    const xs5 = d3.range(5, n + 1), mx = d3.mean(xs5), my = d3.mean(xs5, (i) => Q.spend[i]);
-    const marginal = d3.sum(xs5, (i) => (i - mx) * (Q.spend[i] - my)) / d3.sum(xs5, (i) => (i - mx) ** 2);
-    const spendAt = (v) => (v <= n ? usd(Q.spend[v]) : `~${usd(Q.spend[n] + marginal * (v - n))}`);
-    const topTicks = iw < 420 ? ticks.filter((v) => v !== 500) : ticks; // room for the wider spend labels
-    topAxis(g, x, topTicks, topTicks.map(spendAt), iw, "Tinker spend");
+    const y = d3.scaleLog().domain([0.07, 1]).range([ih, 0]);
+    const ticks = [5, 10, 20, 50, 100, 200, 500, 1000, 2000, 5000].filter((v) => v < horizon);
+    axes(g, x, y, iw, ih, { xTicks: ticks, xFormat: logTick, yTicks: [0.07, 0.1, 0.2, 0.3, 0.5, 0.7, 1], yFormat: d3.format("~g"), xLabel: "rounds of rewrites (log scale)", yLabel: "OpenPangram score (log scale)" });
+    const topTicks = iw < 420 ? ticks.filter((v) => v !== 500 && v !== 20) : ticks; // room for the wider spend labels
+    topAxis(g, x, topTicks, topTicks.map((v) => (v <= n ? usd(Q.spend[v]) : `~${usd(spendAt(Q.spend, v))}`)), iw, "Tinker spend");
 
+    humanRule(g, iw, y, H, "", "#8a8a83");
     const ln = d3.line().x((d) => x(d[0])).y((d) => y(d[1]));
-    g.append("path").attr("d", ln(fitLine(F100, 100))).attr("fill", "none").attr("stroke", COLOR.fit100).attr("stroke-width", 1.8).attr("stroke-dasharray", "2 3");
+    g.append("path").attr("d", ln(fitPath(F, 5, horizon))).attr("fill", "none").attr("stroke", COLOR.fit100).attr("stroke-width", 1.8).attr("stroke-dasharray", "2 3");
     g.append("path").attr("d", ln(d3.range(5, n + 1).map((i) => [i, Q.best[i]]))).attr("fill", "none").attr("stroke", COLOR.best).attr("stroke-width", 2.4);
-    g.append("circle").attr("cx", x(F100.zero)).attr("cy", y(0)).attr("r", 3.5).attr("fill", COLOR.fit100);
+    g.append("line").attr("x1", x(100)).attr("x2", x(100)).attr("y1", 0).attr("y2", ih).attr("stroke", "#c9c8c2").attr("stroke-dasharray", "3 3");
+    g.append("text").attr("x", x(100) - 4).attr("y", 12).attr("text-anchor", "end").attr("fill", "#8a8a83").style("font", "11.5px var(--font-sans)").text("fit ends");
 
-    // the fit to the first 100 rounds vs what round 200 actually did
-    const G = 200;
-    const obs = Q.best[G], pred = F100.y_end + F100.slope * Math.log(G / F100.end);
-    const err = Math.abs(pred - obs) / obs;
-    g.append("line").attr("x1", x(G)).attr("x2", x(G)).attr("y1", y(obs)).attr("y2", y(pred)).attr("stroke", "#45453f").attr("stroke-width", 1);
-    g.append("circle").attr("cx", x(G)).attr("cy", y(obs)).attr("r", 3).attr("fill", COLOR.best);
-    g.append("circle").attr("cx", x(G)).attr("cy", y(pred)).attr("r", 3).attr("fill", COLOR.fit100);
-    const narrowNote = iw < 420;
-    const e = d3.format(".1%")(err);
-    handNote(g, narrowNote ? `at ${G} rewrites:\n${f3(obs)} observed vs. ${f3(pred)}\npredicted (${e} error)` : `at ${G} rewrites: ${f3(obs)} observed\nvs. ${f3(pred)} predicted (${e} error)`,
-      narrowNote ? [x(110), y(0.6)] : [x(110), y(0.5)], [x(G) - 3, y((obs + pred) / 2) - 8], "middle", -0.15);
-    if (n > G) {
-      g.append("circle").attr("cx", x(n)).attr("cy", y(Q.best[n])).attr("r", 3).attr("fill", COLOR.best);
-      handNote(g, `after ${comma(n)} rewrites (${usd(Q.spend[n])}):\nstill ${f3(Q.best[n])}`,
-        narrowNote ? [x(500), y(0.36)] : [x(560), y(0.32)], [x(n), y(Q.best[n]) - 7], "middle", 0.1);
-    }
-    handNote(g, `prediction: ${comma(Math.round(F100.zero))} rewrites\n(~${usd(F100.zero_spend)})`,
-      narrowNote ? [x(40), y(0.14)] : [x(95), y(0.13)], [x(F100.zero) - 4, y(0) - 5], "middle", -0.06);
-    hover(g, iw, ih, x, (i) => [{ v: Q.best[i], c: COLOR.best }], y,
-      (i) => `<div class="tip-head">Round ${i}</div>${row("score", f3(Q.best[i]), COLOR.best)}${row("spend", usd(Q.spend[i]))}`, [5, n]);
+    const narrow = iw < 420;
+    // predicted vs observed at the last observed round
+    const obs = Q.best[n], pred = F.at(n);
+    g.append("line").attr("x1", x(n)).attr("x2", x(n)).attr("y1", y(obs)).attr("y2", y(pred)).attr("stroke", "#45453f").attr("stroke-width", 1);
+    g.append("circle").attr("cx", x(n)).attr("cy", y(obs)).attr("r", 3).attr("fill", COLOR.best);
+    g.append("circle").attr("cx", x(n)).attr("cy", y(pred)).attr("r", 3).attr("fill", COLOR.fit100);
+    const e = d3.format("+.1%")((pred - obs) / obs);
+    handNote(g, `at ${comma(n)} rewrites: ${f3(obs)} observed\nvs. ${f3(pred)} predicted (${e} error)`,
+      narrow ? [x(150), y(0.55)] : [x(300), y(0.5)], [x(n) - 3, y(Math.sqrt(obs * pred)) - 6], "middle", -0.12);
+    // where each crosses the human-text line
+    g.append("circle").attr("cx", x(obsCross)).attr("cy", y(Q.best[obsCross])).attr("r", 3).attr("fill", COLOR.best);
+    g.append("circle").attr("cx", x(predCross)).attr("cy", y(H)).attr("r", 3.5).attr("fill", COLOR.fit100);
+    handNote(g, `observed: below human text\nafter ${comma(obsCross)} rewrites (${usd(Q.spend[obsCross])})`,
+      narrow ? [x(60), y(0.085)] : [x(200), y(0.082)], [x(obsCross) - 4, y(Q.best[obsCross]) + 4], "middle", 0.1);
+    handNote(g, `prediction: ${comma(Math.round(predCross))}\nrewrites (~${usd(spendAt(Q.spend, predCross))})`,
+      narrow ? [x(predCross), y(0.2)] : [x(predCross) * 0.97, y(0.2)], [x(predCross), y(H) - 6], "middle", 0.1);
+    hover(g, iw, ih, x, (i) => [{ v: Q.best[i], c: COLOR.best }, { v: F.at(i), c: COLOR.fit100 }], y,
+      (i) => `<div class="tip-head">Round ${i}</div>${row("observed", f3(Q.best[i]), COLOR.best)}${row("fit", f3(F.at(i)), COLOR.fit100)}${row("spend", usd(Q.spend[i]))}`, [5, n]);
   }
 
-  /* ---------- Figure 6 + table: rewrite methods (appendix) ---------- */
+  /* ---------- Figure 6: rewrite methods (appendix) ---------- */
   function figMethods(el) {
-    const M = D.methods;
+    const H = HU.openpangram.mean;
+    const M = D.methods.map((d) => {
+      const fit = powerFit(d.best, 30);
+      const cross = fit.reach(H);
+      return { ...d, pfit: fit, cross, crossSpend: (cross * d.spend30) / 30 };
+    });
     const hidden = el.__hidden || (el.__hidden = new Set());
     let g;
     const apply = () => g.selectAll("[data-name]").style("display", function () { return hidden.has(this.dataset.name) ? "none" : null; });
-    const { main, width, legendEl } = withLegendRight(el, 900, M.map((d) => ({ key: d.key, label: d.name, color: METHOD_COLOR[d.key] })), {
-      onHover: (k) => g.selectAll("[data-name]").classed("is-dim", function () { return k != null && this.dataset.name !== k; }),
-      onToggle: (k) => { hidden.has(k) ? hidden.delete(k) : hidden.add(k); apply(); return hidden.has(k); },
+    const { main, width, legendEl } = withLegendRight(el, 900, [...M.map((d) => ({ key: d.key, label: d.name, color: METHOD_COLOR[d.key] })), { key: "human", label: "human text", color: "#8a8a83", dash: true }], {
+      onHover: (k) => g.selectAll("[data-name]").classed("is-dim", function () { return k != null && k !== "human" && this.dataset.name !== k; }),
+      onToggle: (k) => { if (k === "human") return false; hidden.has(k) ? hidden.delete(k) : hidden.add(k); apply(); return hidden.has(k); },
     });
-    legendEl.querySelectorAll(".chart-legend-item").forEach((b, i) => b.classList.toggle("is-off", hidden.has(M[i].key)));
+    legendEl.querySelectorAll(".chart-legend-item").forEach((b, i) => b.classList.toggle("is-off", i < M.length && hidden.has(M[i].key)));
     const m = { top: 14, right: 52, bottom: 46, left: 50 };
     const f = frame(main, width, 360, m);
     g = f.g;
     const { iw, ih } = f;
-    const horizon = d3.max(M, (d) => d.fit.zero) * 1.1;
+    const horizon = d3.max(M, (d) => d.cross) * 1.15;
     const x = d3.scaleLog().domain([5, horizon]).range([0, iw]);
-    const y = d3.scaleLinear().domain([0, 0.8]).range([ih, 0]);
-    axes(g, x, y, iw, ih, { xTicks: [5, 10, 20, 50, 100, 200, 500, 1000].filter((v) => v < horizon), xFormat: logTick, yTicks: d3.range(0, 0.81, 0.1), yFormat: d3.format(".1f"), xLabel: "rounds of rewrites (log scale)", yLabel: "OpenPangram score" });
+    const y = d3.scaleLog().domain([0.035, 1]).range([ih, 0]);
+    axes(g, x, y, iw, ih, { xTicks: [5, 10, 20, 50, 100, 200, 500, 1000, 2000, 5000, 10000, 20000].filter((v) => v < horizon), xFormat: logTick, yTicks: [0.05, 0.1, 0.2, 0.3, 0.5, 0.7, 1], yFormat: d3.format("~g"), xLabel: "rounds of rewrites (log scale)", yLabel: "OpenPangram score (log scale)" });
+    humanRule(g, iw, y, H, "", "#8a8a83");
     const ln = d3.line().x((d) => x(d[0])).y((d) => y(d[1]));
 
     for (const d of M) {
       const c = METHOD_COLOR[d.key];
       const s = g.append("g").attr("class", "chart-series").attr("data-name", d.key);
-      s.append("path").attr("d", ln(fitLine(d.fit, 30))).attr("fill", "none").attr("stroke", c).attr("stroke-width", 1.2).attr("stroke-dasharray", "4 3");
+      s.append("path").attr("d", ln(fitPath(d.pfit, 30, d.cross))).attr("fill", "none").attr("stroke", c).attr("stroke-width", 1.2).attr("stroke-dasharray", "4 3");
       s.append("path").attr("d", ln(d3.range(5, 31).map((i) => [i, d.best[i]]))).attr("fill", "none").attr("stroke", c).attr("stroke-width", 1.3);
       s.append("circle").attr("cx", x(30)).attr("cy", y(d.best[30])).attr("r", 2.4).attr("fill", c);
-      s.append("circle").attr("cx", x(d.fit.zero)).attr("cy", y(0)).attr("r", 3.2).attr("fill", c);
+      s.append("circle").attr("cx", x(d.cross)).attr("cy", y(H)).attr("r", 3.2).attr("fill", c);
     }
-    // Spend labels: a staircase above the zero points, each tied to its point by a thin leader.
-    // Rightmost point gets the lowest step; labels sit to the right of their leader, so no
-    // leader crosses another label.
+    // Spend labels: a staircase below the human line, each tied to its point by a thin leader.
     const LH = 15, placed = [];
-    for (const d of [...M].sort((a, b) => b.fit.zero - a.fit.zero)) {
-      const c = METHOD_COLOR[d.key], px = x(d.fit.zero);
+    for (const d of [...M].sort((a, b) => b.cross - a.cross)) {
+      const c = METHOD_COLOR[d.key], px = x(d.cross);
       const s = g.select(`[data-name="${d.key}"]`);
-      const t = s.append("text").attr("class", "end-label").attr("fill", c).attr("x", px + 4).text(`~${usd(d.zero_spend)}`);
+      const t = s.append("text").attr("class", "end-label").attr("fill", c).attr("x", px + 4).text(`~${usd(d.crossSpend)}`);
       const w = t.node().getComputedTextLength();
       let lv = 0;
       const x0 = px + 4, x1 = px + 4 + w;
-      while (placed.some((q) => (q.lv === lv && x0 < q.x1 + 6 && x1 > q.x0 - 6) ||   // labels overlap
-                                (q.lv < lv && px >= q.x0 - 2 && px <= q.x1 + 2) ||   // our leader crosses a lower label
-                                (q.lv >= lv && q.px >= x0 - 2 && q.px <= x1 + 2))) lv++; // its leader crosses our label
+      while (placed.some((q) => (q.lv === lv && x0 < q.x1 + 6 && x1 > q.x0 - 6) ||
+                                (q.lv < lv && px >= q.x0 - 2 && px <= q.x1 + 2) ||
+                                (q.lv >= lv && q.px >= x0 - 2 && q.px <= x1 + 2))) lv++;
       placed.push({ lv, px, x0, x1 });
-      const ty = y(0) - 16 - LH * lv;
+      const ty = y(H) + 18 + LH * lv;
       t.attr("y", ty);
-      s.append("line").attr("x1", px).attr("x2", px).attr("y1", y(0) - 4).attr("y2", ty - 9)
+      s.append("line").attr("x1", px).attr("x2", px).attr("y1", y(H) + 4).attr("y2", ty - 10)
         .attr("stroke", c).attr("stroke-width", 0.8);
     }
     apply();
     hover(g, iw, ih, x, (i) => M.filter((d) => !hidden.has(d.key)).map((d) => ({ v: d.best[i], c: METHOD_COLOR[d.key] })), y,
       (i) => `<div class="tip-head">Round ${i}</div>` + [...M].filter((d) => !hidden.has(d.key)).sort((a, b) => a.best[i] - b.best[i])
         .map((d) => row(d.name, f3(d.best[i]), METHOD_COLOR[d.key])).join(""), [5, 30]);
-  }
-
-  function tblMethods(el) {
-    const M = [...D.methods].sort((a, b) => a.zero_spend - b.zero_spend);
-    let h = `<table class="text-table is-compact"><thead><tr><th>Method</th><th class="num">Score at 30</th><th class="num">Spend, 30 rounds</th><th class="num">Rounds to 0</th><th class="num">Spend to 0</th></tr></thead><tbody>`;
-    M.forEach((d, i) => {
-      h += `<tr${i === 0 ? ' class="is-best"' : ""}><td><span class="swatch" style="border-color:${METHOD_COLOR[d.key]}"></span>${esc(d.name.replace(" (saved run)", ""))}</td>` +
-        `<td class="num">${f3(d.best[30])}</td><td class="num">${usd(d.spend30)}</td><td class="num">~${comma(Math.round(d.fit.zero))}</td><td class="num">~${usd(d.zero_spend)}</td></tr>`;
-    });
-    el.innerHTML = h + `</tbody></table>`;
   }
 
   /* ---------- Figure 4: DPO ---------- */
@@ -738,27 +741,28 @@
     const { main, width } = withLegendRight(el, 840, [...series, { label: "human text", color: "#8a8a83", dash: true }]);
     const m = { top: 14, right: 16, bottom: 46, left: 50 };
     const { g, iw, ih } = frame(main, width, 270, m);
-    const x = d3.scaleLinear().domain([0, n]).range([0, iw]);
+    const x = d3.scaleLog().domain([1, n]).range([0, iw]);
     const y = d3.scaleLinear().domain([0, 1]).range([ih, 0]);
-    axes(g, x, y, iw, ih, { yFormat: d3.format(".1f"), yCount: 6, xTicks: roundTicks(n, iw < 420), xLabel: "rounds of rewrites", yLabel: "detector score" });
+    const xTicks = (iw < 420 ? [1, 10, 100, 1000] : [1, 2, 5, 10, 20, 50, 100, 200, 500, 1000, 2000]).filter((v) => v <= n);
+    axes(g, x, y, iw, ih, { yFormat: d3.format(".1f"), yCount: 6, xTicks, xFormat: logTick, xLabel: "rounds of rewrites (log scale)", yLabel: "detector score" });
     // each detector's mean on human-written text, in its color (labeled in the legend)
     for (const s of series) humanRule(g, iw, y, s.human, "", s.color);
     for (const s of series) {
-      g.append("path").attr("d", d3.line().x((_, i) => x(i)).y((v) => y(v))(s.v)).attr("fill", "none").attr("stroke", s.color).attr("stroke-width", 2.4);
+      g.append("path").attr("d", d3.line().x((_, i) => x(i + 1)).y((v) => y(v))(s.v.slice(1))).attr("fill", "none").attr("stroke", s.color).attr("stroke-width", 2.4);
     }
     const at = (s, i) => (i < s.v.length ? s : null);
     hover(g, iw, ih, x, (i) => series.filter((s) => at(s, i)).map((s) => ({ v: s.v[i], c: s.color })), y,
       (i) => `<div class="tip-head">Round ${i}</div>${series.filter((s) => at(s, i)).map((s) => row(s.label, f3(s.v[i]), s.color)).join("")}` +
-        series.filter((s) => at(s, i)).map((s) => row(`spend, ${s.label}${s === series[2] ? " (generation)" : ""}`, usd(s.spend[i]))).join(""), [0, n]);
+        series.filter((s) => at(s, i)).map((s) => row(`spend, ${s.label}${s === series[2] ? " (generation)" : ""}`, usd(s.spend[i]))).join(""), [1, n]);
   }
 
   /* ---------- mount ---------- */
   const FIGS = {
     "fig-replay": figReplay, "fig-quest": figQuest, "tbl-examples": tblExamples, "fig-viewer": figViewer,
     "fig-extrap": figExtrap, "fig-dpo": figDpo, "dpo-samples": dpoSamples, "fig-anagram": figAnagram,
-    "fig-methods": figMethods, "tbl-methods": tblMethods,
+    "fig-methods": figMethods,
   };
-  const STATIC = new Set(["tbl-examples", "tbl-methods", "dpo-samples"]);
+  const STATIC = new Set(["tbl-examples", "dpo-samples"]);
   function renderAll(onlyResponsive) {
     for (const [id, fn] of Object.entries(FIGS)) {
       const el = document.getElementById(id);

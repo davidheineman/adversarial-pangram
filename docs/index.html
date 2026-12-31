@@ -111,11 +111,11 @@
       </div>
 
       <h2 id="extrapolation">Extrapolation</h2>
-      <p class="cnote">[The fit is a straight line in log(rewrites) through rounds 5 to N, anchored at round N. Fit on the first 100 rounds, it reaches 0 at about 954 rewrites, or about $12.98. The search ran past that: at round 1,000 ($13.82) the mean was still 0.14, and at round 2,000 ($27.71) it was 0.10. It was already 6.8% above the line at round 200 and kept flattening after. The fit on all 2,000 rounds reaches 0 at about 8,500 rewrites, or about $126. Spend past the observed rounds assumes each extra round costs the same as the average round so far. –Claude]</p>
+      <p class="cnote">[The fit is a power law, a straight line on log-log axes, through rounds 5 to 100 and anchored at round 100. It predicts a mean best score of 0.119 at round 2,000. The search observed 0.100, so the prediction is 19.1% high. It predicts the mean drops below the human-text line (0.11) after about 2,715 rewrites (~$37.61). The search got there after 1,602 rewrites ($25.59), so the fit is conservative. An earlier version of this figure fit a straight line in log(rewrites) to the same rounds; it predicted a score of 0 after about 954 rewrites ($12.98), but the score was still 0.14 at round 1,000. The same power law fit to the first 200 rounds predicts the crossing at round 1,640, and fit to all 2,000 rounds, at 1,643. Spend past the observed rounds assumes each extra round costs the same as the average round so far. –Claude]</p>
       <figure class="figure">
         <div id="fig-extrap"></div>
-        <p class="figure-label">Figure 3. Mean best score on a log axis, with a fit to the first 100 rounds.</p>
-        <figcaption class="cnote">[Starts at round 5, where the fits start. The top axis is Tinker spend at each tick: observed through round 2,000, projected (~) after. –Claude]</figcaption>
+        <p class="figure-label">Figure 3. Mean best score on log-log axes, with a power-law fit to the first 100 rounds.</p>
+        <figcaption class="cnote">[Starts at round 5, where the fit starts. The dashed gray line is the fit, the dashed line near 0.11 is human-written text (<a class="ref" href="#setup">Setup</a>), and the top axis is Tinker spend at each tick: observed through round 2,000, projected (~) after. –Claude]</figcaption>
       </figure>
 
       <h2 id="dpo">Fine-tuning with DPO</h2>
@@ -192,11 +192,10 @@
       </ul>
       <figure class="figure is-wide">
         <div id="fig-methods"></div>
-        <p class="figure-label">Figure 6. Mean best score for each rewrite method over 30 rounds, extrapolated to 0.</p>
-        <figcaption class="cnote">[Solid lines are observed (rounds 5–30), dashed lines are the same log-linear fit as Figure 3, and labels are projected spend at 0. Hover over a legend entry to isolate a method, or click it to hide one. –Claude]</figcaption>
+        <p class="figure-label">Figure 6. Mean best score for each rewrite method over 30 rounds, extrapolated to the human-text line.</p>
+        <figcaption class="cnote">[Solid lines are observed (rounds 5–30), dashed lines are the same power-law fit as Figure 3 (here through rounds 5–30), and labels are the projected spend to reach the mean score of human-written text, 0.11. Spend is each method's cost per round over its 30 rounds, times the projected rounds. Hover over a legend entry to isolate a method, or click it to hide one. –Claude]</figcaption>
       </figure>
-      <div id="tbl-methods"></div>
-      <p class="cnote">[Four-parent branching is the only method clearly ahead of QUEST: a mean best score of 0.43 vs 0.47 after 30 rounds, and a projected ~$4.15 to reach 0 vs ~$10.37. QUEST's 30-round fit ($10.37) is lower than its 2,000-round fit (~$126), so all of these 30-round projections likely understate the cost. Read them as a ranking. –Claude]</p>
+      <p class="cnote">[Four-parent branching is the only method clearly ahead of QUEST: a mean best score of 0.43 vs 0.47 after 30 rounds, and a projected ~1,590 rounds (~$21.59) to reach human text vs ~6,860 rounds (~$110.63) for QUEST. QUEST actually got there after 1,602 rounds ($25.59), so 30 rounds are too few for a reliable fit, and these projections overstate the cost. Read them as a ranking. –Claude]</p>
     </article>
     </div>
   </main>
