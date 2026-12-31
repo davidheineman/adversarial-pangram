@@ -311,15 +311,15 @@
 
     g.append("path").attr("d", d3.line().x((_, i) => x(i)).y((v) => y(v))(Q.best)).attr("fill", "none").attr("stroke", COLOR.best).attr("stroke-width", 2.4);
     g.append("circle").attr("cx", x(100)).attr("cy", y(Q.best[100])).attr("r", 3.2).attr("fill", COLOR.best);
-    handNote(g, `${f2(Q.best[100])} after 100 rounds\n(${usd(Q.spend[100])} for 128 prompts)`,
-      [x(100), y(0.13)], [x(100), y(Q.best[100]) + 7], "middle");
+    handNote(g, `after 100 rewrites,\nOpenPangram scores ${f2(Q.best[100])}`,
+      [x(100), y(Q.best[100] + 0.2)], [x(100), y(Q.best[100]) - 7], "middle", 0);
 
     // marker that follows the replay on the right
     const marker = g.append("line").attr("class", "chart-rule").attr("y1", 0).attr("y2", ih).style("stroke", "#c9c8c2");
     lead.marker = (r) => marker.attr("x1", x(r)).attr("x2", x(r));
 
     hover(g, iw, ih, x, (i) => [{ v: Q.best[i], c: COLOR.best }], y,
-      (i) => `<div class="tip-head">Round ${i}</div>${row("Current", f3(Q.best[i]), COLOR.best)}${row("Spend", usd(Q.spend[i]))}`, [0, n],
+      (i) => `<div class="tip-head">Round ${i}</div>${row("score", f3(Q.best[i]), COLOR.best)}${row("spend", usd(Q.spend[i]))}`, [0, n],
       (i) => { lastHover = i; marker.style("display", "none"); if (lead.replay) lead.replay.scrub(Math.max(1, i)); },
       () => { marker.style("display", null); if (lead.replay) lead.replay.release(lastHover); });
   }
