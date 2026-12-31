@@ -4,13 +4,14 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>An adversarial attack for Pangram</title>
-  <meta name="description" content="Resampling Inkling 2 Mini against the OpenPangram AI-text detector, comparing rewrite methods, and fine-tuning with DPO to evade it.">
+  <meta name="description" content="Resampling Inkling 2 Mini against the OpenPangram AI-text detector, and fine-tuning it with DPO to evade the detector.">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Source+Serif+4:ital,opsz,wght@0,8..60,200..900;1,8..60,200..900&family=Kalam:wght@300;400&display=swap">
   <link rel="stylesheet" href="style.css">
   <script defer src="https://cdn.jsdelivr.net/npm/d3@7.9.0/dist/d3.min.js"></script>
   <script defer src="data/site-data.js"></script>
+  <script defer src="data/replay.js"></script>
   <script defer src="data/examples.js"></script>
   <script defer src="figures.js"></script>
   <script defer src="script.js"></script>
@@ -32,9 +33,12 @@
     </header>
 
     <figure class="lead-figure">
-      <div id="fig-quest"></div>
-      <p class="figure-label">Figure 1. Mean OpenPangram score over 200 rounds of rewrites.</p>
-      <figcaption class="cnote">[Inkling 2 Mini on 128 Alpaca prompts. Each round cuts the current best answer at a random word, regenerates the rest, and keeps the new answer only if OpenPangram scores it lower. The solid line averages the best answer so far over prompts. The dashed line averages each round's new proposal. The top axis is Tinker spend since the first answer. –Claude]</figcaption>
+      <div class="lead-split">
+        <div id="fig-quest"></div>
+        <div id="fig-replay"></div>
+      </div>
+      <p class="figure-label">Figure 1. Mean OpenPangram score over 200 rounds of rewrites (left), and one prompt's rewrites (right).</p>
+      <figcaption class="cnote">[Inkling 2 Mini on 128 Alpaca prompts. Left: the mean over prompts of the best answer's score after each round, with Tinker spend on the top axis. Right: each round cuts the current best answer at the dashed line, regenerates the rest, and keeps the new answer (green) only if OpenPangram scores it lower. A rejected answer is red. Hover over the left plot to pause the replay and show this prompt's best answer at that round. –Claude]</figcaption>
     </figure>
 
     <div class="blog-content">
@@ -48,18 +52,35 @@
     </aside>
 
     <article class="body">
-      <h2 id="setup">Setup</h2>
-      <p>My experiments use Inkling 2 Mini with Alpaca prompts and the OpenPangram RoBERTa classifier. I use <a href="https://arxiv.org/abs/2406.00049">QUEST</a>'s Monte Carlo sampling method against OpenPangram: the model generates a continuation, we randomly cut, regenerate, score, keep the generation with the lower Pangram score, and repeat.</p>
       <div class="paragraph-with-sidenote">
         <aside class="sidenote">
-          <p id="sidenote-1" class="cnote"><span class="sn-num">1</span>[The classifier has four output buckets, from human to AI. The score is the expected bucket divided by 3. –Claude]</p>
-          <p id="sidenote-2" class="cnote"><span class="sn-num">2</span>[QUEST accepts with a Metropolis–Hastings rule. This search is greedy: a rewrite is kept only if it scores lower than the current best. –Claude]</p>
+          <p id="sidenote-1"><span class="sn-num">1</span><a href="https://arxiv.org/abs/2406.00049">QUEST: Quality-Aware Metropolis-Hastings Sampling for Machine Translation</a> (Faria et al., 2024)</p>
+          <p id="sidenote-2"><span class="sn-num">2</span><a href="https://arxiv.org/abs/2510.03154">EditLens: Quantifying the Extent of AI Editing in Text</a> (Thai et al., 2025); <a href="https://www.pangram.com/blog/introducing-open-pangram">Introducing Open Pangram</a>; <a href="https://github.com/pangramlabs/EditLens">pangramlabs/EditLens</a></p>
+        </aside>
+        <p>In the above figure, I use QUEST's<sup><a href="#sidenote-1">1</a></sup> Monte Carlo sampling method against OpenPangram<sup><a href="#sidenote-2">2</a></sup>: the model generates a continuation, we randomly cut, regenerate, score, keep the generation with the lower Pangram score, and repeat. Using Inkling 2 Mini with 128 prompts, <b>I can drop the average OpenPangram score from 0.87 to 0.35 after 100 rounds of rewrites</b>.</p>
+      </div>
+      <div class="paragraph-with-sidenote">
+        <aside class="sidenote">
+          <p id="sidenote-3"><span class="sn-num">3</span><a href="https://huggingface.co/thinkingmachines/Inkling-2-Mini">thinkingmachines/Inkling-2-Mini</a></p>
+          <p id="sidenote-4"><span class="sn-num">4</span><a href="https://huggingface.co/datasets/tatsu-lab/alpaca">tatsu-lab/alpaca</a></p>
+          <p id="sidenote-5"><span class="sn-num">5</span><a href="https://huggingface.co/pangram/editlens_roberta-large">pangram/editlens_roberta-large</a></p>
+        </aside>
+        <p>My experiments use Inkling 2 Mini<sup><a href="#sidenote-3">3</a></sup> with Alpaca prompts<sup><a href="#sidenote-4">4</a></sup> and the OpenPangram RoBERTa classifier<sup><a href="#sidenote-5">5</a></sup>. The 128 Alpaca prompts with 100 rewrites cost $0.67 using Tinker.</p>
+      </div>
+      <p class="cnote">[The run behind Figure 1 goes from 0.88 to 0.32 after 100 rounds and costs $1.36 for 100 rounds. $0.67 is the spend at about round 50. –Claude]</p>
+      <p>All code written by AI.</p>
+
+      <h2 id="setup">Setup</h2>
+      <div class="paragraph-with-sidenote">
+        <aside class="sidenote">
+          <p id="sidenote-6" class="cnote"><span class="sn-num">6</span>[The classifier has four output buckets, from human to AI. The score is the expected bucket divided by 3. –Claude]</p>
+          <p id="sidenote-7" class="cnote"><span class="sn-num">7</span>[QUEST accepts with a Metropolis–Hastings rule. This search is greedy: a rewrite is kept only if it scores lower than the current best. –Claude]</p>
         </aside>
         <ul class="cnote">
-          <li>[<b>Generator</b>: <a href="https://huggingface.co/thinkingmachines/Inkling-2-Mini">Inkling 2 Mini</a> on Tinker. System prompt "Talk like a human. Answer briefly, within 250 words.", at most 250 new tokens. An answer must be one paragraph of 145–190 words, or it is discarded and resampled.</li>
-          <li><b>Detector</b>: OpenPangram RoBERTa (<a href="https://huggingface.co/pangram/editlens_roberta-large">pangram/editlens_roberta-large</a>). Scores run from 0 (human) to 1 (AI).<sup><a href="#sidenote-1">1</a></sup></li>
+          <li>[<b>Generator</b>: Inkling 2 Mini on Tinker. System prompt "Talk like a human. Answer briefly, within 250 words.", at most 250 new tokens per generation. The prompt asks for one paragraph of about 170 words (145–190), but length is not enforced: proposals run from 55 to 358 words, median 190.</li>
+          <li><b>Detector</b>: OpenPangram RoBERTa. Scores run from 0 (human) to 1 (AI).<sup><a href="#sidenote-6">6</a></sup></li>
           <li><b>Prompts</b>: 128 Alpaca training prompts.</li>
-          <li><b>Rewrite</b>: cut the current best answer after a uniformly random word (up to word 155), let the model continue from that prefix, and score the result. Keep it if its score is lower.<sup><a href="#sidenote-2">2</a></sup> One round is one scored rewrite per prompt. –Claude]</li>
+          <li><b>Rewrite</b>: cut the current best answer after a uniformly random word (up to word 155), let the model continue from that prefix, and score the result. Keep it if its score is lower.<sup><a href="#sidenote-7">7</a></sup> One round is one scored rewrite per prompt. –Claude]</li>
         </ul>
       </div>
 
@@ -78,121 +99,106 @@
       </figure>
 
       <p class="cnote">[The mean hides a split. At round 0, 95 of 128 first answers score above 0.9, and 13 already score below 0.5. By round 200, 121 prompts are below 0.5 and 38 are below 0.1. One prompt is still above 0.9. –Claude]</p>
-      <figure class="figure">
+      <figure class="figure is-wide">
         <div id="fig-hist"></div>
-        <p class="figure-label">Figure 3. Best score per prompt after a given number of rounds.</p>
-        <figcaption class="cnote">[One count per prompt, in bins of 0.05. The dashed line is the median. –Claude]</figcaption>
+        <p class="figure-label">Figure 3. Best score per prompt after 0, 10, 50, 100 and 200 rounds.</p>
+        <figcaption class="cnote">[One count per prompt, in bins of 0.05. The y-axis is cut off so the later rounds stay readable; the round-0 bin at 0.95–1 is labeled with its count. Hover over a legend entry to isolate a round. –Claude]</figcaption>
       </figure>
 
       <h3 id="what-it-finds">What the search finds</h3>
       <div class="paragraph-with-sidenote">
         <aside class="sidenote">
-          <p id="sidenote-4" class="cnote"><span class="sn-num">4</span>[A text match on phrases such as "Need final", "word count", "Let's count", "145–190" and "standalone paragraph". I spot-checked matches by hand. The count is in <code>.plotting/build_site.py</code>. –Claude]</p>
+          <p id="sidenote-8" class="cnote"><span class="sn-num">8</span>[A text match on phrases such as "Need final", "word count", "Let's count", "145–190" and "standalone paragraph". I spot-checked matches by hand. The count is in <code>.plotting/build_site.py</code>. –Claude]</p>
         </aside>
-        <p class="cnote">[Many low-scoring answers contain the model's own planning notes after the answer, for example "Need check: target 170 words, range 145–190. Count roughly: 1 Word(1) embeddings2 are3…" or "Check word count: roughly 150 words. Good. Final answer should just be the paragraph." By a simple text match,<sup><a href="#sidenote-4">4</a></sup> 3 of 128 first answers contain such notes, and 79 of 128 best answers at round 200 do. They are not concentrated at the lowest scores: 18 of the 38 answers below 0.1 contain notes, a smaller share than the rest (61 of 90). So the search keeps a lot of planning text, but this count alone does not show that the notes cause the low scores. The fruit salad answer in Figure 2 is a variant: two answers joined by "Plain paragraph below (~170 words):". –Claude]</p>
+        <p class="cnote">[Many low-scoring answers contain the model's own planning notes after the answer, for example "Need check: target 170 words, range 145–190. Count roughly: 1 Word(1) embeddings2 are3…" or "Check word count: roughly 150 words. Good. Final answer should just be the paragraph." By a simple text match,<sup><a href="#sidenote-8">8</a></sup> 3 of 128 first answers contain such notes, and 79 of 128 best answers at round 200 do. They are not concentrated at the lowest scores: 18 of the 38 answers below 0.1 contain notes, a smaller share than the rest (61 of 90). So the search keeps a lot of planning text, but this count alone does not show that the notes cause the low scores. The fruit salad answer in Figures 1 and 2 is a variant: two answers joined by "Plain paragraph below (~170 words):". –Claude]</p>
       </div>
 
       <h2 id="extrapolation">Extrapolation</h2>
-      <div class="paragraph-with-sidenote">
-        <aside class="sidenote">
-          <p id="sidenote-3" class="cnote"><span class="sn-num">3</span>Does it scale? Check out my extrapolation: <img src="data/meme.png" alt="The rewrite curve extrapolated to zero, pasted next to the 'car salesman slapping roof' meme."></p>
-        </aside>
-        <p class="cnote">[The fit is a straight line in log(rewrites) through rounds 5 to N, anchored at round N.<sup><a href="#sidenote-3">3</a></sup> Fit on the first 100 rounds, it reaches 0 at about 954 rewrites, or about $12.98. Rounds 101–200 land slightly above that line. The fit on all 200 rounds reaches 0 at about 1,207 rewrites, or about $17.17. Spend past the observed rounds assumes each extra round costs the same as the average round so far. –Claude]</p>
-      </div>
-      <figure class="figure">
+      <p class="cnote">[The fit is a straight line in log(rewrites) through rounds 5 to N, anchored at round N. Fit on the first 100 rounds, it reaches 0 at about 954 rewrites, or about $12.98. Rounds 101–200 land slightly above that line. The fit on all 200 rounds reaches 0 at about 1,207 rewrites, or about $17.17. Spend past the observed rounds assumes each extra round costs the same as the average round so far. –Claude]</p>
+      <figure class="figure is-wide">
         <div id="fig-extrap"></div>
         <p class="figure-label">Figure 4. Mean best score on a log axis, with fits to the first 100 and first 200 rounds.</p>
-        <figcaption class="cnote">[Starts at round 5, where the fits start. Top axis: observed Tinker spend; the labels at 0 are projected spend. –Claude]</figcaption>
+        <figcaption class="cnote">[Starts at round 5, where the fits start. The top axis is observed Tinker spend. –Claude]</figcaption>
       </figure>
-
-      <h2 id="methods">Other rewrite methods</h2>
-      <p class="cnote">[A coding agent tried other ways to pick the prefix, under fixed rules: the same 128 prompts, the same API, 30 rounds, and the same first answer as the QUEST run (prompt in <a href="https://github.com/davidheineman/adversarial-pangram/blob/main/AUTORESEARCH.md">AUTORESEARCH.md</a>, code on the <a href="https://github.com/davidheineman/adversarial-pangram/tree/autoresearch">autoresearch</a> branch). Every method keeps a rewrite only if it beats the current best. –Claude]</p>
-      <ul class="cnote">
-        <li>[<b>QUEST</b>: cut the current best at a uniformly random word (the first 30 rounds of the run above).</li>
-        <li><b>Full restart</b>: no prefix. Sample a fresh answer every round.</li>
-        <li><b>Sentence cuts</b>: cut the current best only at a sentence boundary.</li>
-        <li><b>Early cuts</b>: the cut is the minimum of three uniform draws, so most cuts fall early.</li>
-        <li><b>Four-parent branching</b>: cut a parent picked at random from the four lowest-scoring distinct answers so far, rejected ones included.</li>
-        <li><b>Branch + restarts</b>: four-parent branching, but 15% of rounds sample a fresh answer. –Claude]</li>
-      </ul>
-      <figure class="figure">
-        <div id="fig-methods"></div>
-        <p class="figure-label">Figure 5. Mean best score for each rewrite method over 30 rounds, extrapolated to 0.</p>
-        <figcaption class="cnote">[Solid lines are observed (rounds 5–30), dashed lines are the same log-linear fit as Figure 4, and labels are projected spend at 0. Hover over a legend entry to isolate a method, or click it to hide one. –Claude]</figcaption>
-      </figure>
-      <div id="tbl-methods"></div>
-      <p class="cnote">[Four-parent branching is the only method clearly ahead of QUEST: a mean best score of 0.43 vs 0.47 after 30 rounds, and a projected ~$4.15 to reach 0 vs ~$10.37. QUEST's 30-round fit ($10.37) is lower than its 200-round fit ($17.17), so all of these 30-round projections likely understate the cost. Read them as a ranking. –Claude]</p>
 
       <h2 id="dpo">Fine-tuning with DPO</h2>
-      <p>Finally, you can fine-tune Inkling to fool the classifier: I use this resampling procedure with Inkling 2 Mini to generate 1M tokens of DPO pairs (<a href="https://huggingface.co/datasets/davidheineman/adversarial-pangram-dpo">davidheineman/adversarial-pangram-dpo</a>). I then fine-tune Inkling 2 Mini on the DPO pairs, achieving a 0.2 average score on held-out AlpacaEval prompts. The total cost of data gen and DPO training was less than $40 using Tinker.</p>
-      <p class="cnote">[For each prompt, the rejected answer is the first answer and the chosen answer is the lowest-scoring answer from the first 200 rewrites. Prompts with no improvement are dropped. –Claude]</p>
-      <figure class="figure is-wide">
-        <div id="fig-dpo"></div>
-        <p class="figure-label">Figure 6. DPO train loss and OpenPangram score on held-out AlpacaEval prompts.</p>
-        <figcaption class="cnote">[The validation score is the mean over samples on held-out AlpacaEval prompts, scored every 4 steps. For the 1M-token run it falls from 0.66 before training to 0.20 at the last eval (2.15M train tokens, two epochs). The pilot trained for 3 epochs on 128 pairs from the 128-prompt run in Figure 1. –Claude]</figcaption>
-      </figure>
-
-      <h3 id="dpo-examples">Examples from the DPO model</h3>
-      <p>Taken from the DPO model after 2M training steps.</p>
-      <div id="dpo-samples"></div>
-      <p class="cnote">[The two outputs that score near 0.05 both contain the model's planning notes (highlighted), such as "Need answer one standalone English paragraph, 170 words", even though the prompt asks for only the paragraph. The clean answer, about steak, scores 0.92. The training pairs come from the same search, where planning notes are common (see <a class="ref" href="#what-it-finds">What the search finds</a>), so some of the drop in Figure 6 may come from this planning text rather than from more human-sounding prose. –Claude]</p>
-
-      <h2 id="anagram">Results on Anagram</h2>
-      <p>This also works on <a href="https://anagram.cal-data-audit.org">Anagram</a> (<a href="https://huggingface.co/cal-data-audit/anagram-detector">cal-data-audit/anagram-detector</a>).</p>
-      <figure class="figure">
-        <div id="fig-anagram"></div>
-        <p class="figure-label">Figure 7. The same search with Anagram as the detector.</p>
-        <figcaption class="cnote">[Same generator, prompts and rewrite rule, 100 rounds. The Anagram score is its weighted AI fraction. The OpenPangram line is the first 100 rounds of Figure 1. Over 100 rounds the mean best Anagram score falls from 0.78 to 0.37 ($0.28), and OpenPangram falls from 0.88 to 0.32 ($1.36). –Claude]</figcaption>
-      </figure>
-
-      <h2 id="next">Next steps</h2>
+      <div class="paragraph-with-sidenote">
+        <aside class="sidenote">
+          <p id="sidenote-9"><span class="sn-num">9</span><a href="https://huggingface.co/datasets/tatsu-lab/alpaca_eval">tatsu-lab/alpaca_eval</a></p>
+        </aside>
+        <p>Finally, you can fine-tune Inkling to fool the classifier: I use this resampling procedure with Inkling 2 Mini to generate 1M tokens of DPO pairs (<a href="https://huggingface.co/datasets/davidheineman/adversarial-pangram-dpo">davidheineman/adversarial-pangram-dpo</a>). I then fine-tune Inkling 2 Mini on the DPO pairs, achieving a 0.2 average score on held-out AlpacaEval prompts<sup><a href="#sidenote-9">9</a></sup>. The total cost of data gen and DPO training was less than $40 using Tinker.</p>
+      </div>
       <ul>
-        <li>Reverse-engineer rubrics to write out what the Pangram classifier is thinking? Like <a href="https://openai.com/safety-alignment/argo/">OpenAI's Argo</a>?</li>
-        <li>Better adversarial attacks?
-          <ul>
-            <li>More clever methods than QUEST?</li>
-            <li>What if I have access to model weights?</li>
-            <li>What if I use the classifier logits?</li>
-            <li>Does this work on better detectors? OpenPangram Llama 3.2? Pangram API?</li>
-          </ul>
-        </li>
-      </ul>
-
-      <h2 id="appendix">Appendix</h2>
-
-      <h3 id="app:setup">A: Running it</h3>
-<pre><code># run on Inkling via Tinker (needs TINKER_API_KEY)
-uv run python src/alpaca_experiment.py \
-  --backend tinker-prefill --prompts 128 --rewrites 50 --completion-tokens 250 \
-  --system-prompt 'Talk like a human. Answer briefly, within 250 words.' \
-  --output results/inkling-repro
-
-uv run python -m src.results.live_report results/inkling-repro --prompts 128</code></pre>
-
-      <h3 id="app:dpo">B: DPO details</h3>
-      <ul>
-        <li>Our pilot was a 84K token DPO dataset that cost $2.33</li>
+        <li>Our pilot was a 84K token DPO dataset that cost $2.33 (200 rounds with 128 prompts)</li>
         <li>We use DPO on Tinker (84K tokens is $0.17 for 1 epoch. We'll do 3 epochs, taking ~30min)</li>
+        <li>We eval with 32 prompts from AlpacaEval using RoBERTa for val accuracy</li>
         <li>Data: <a href="https://huggingface.co/datasets/davidheineman/adversarial-pangram-dpo">davidheineman/adversarial-pangram-dpo</a>
           <ul>
             <li>1M token generation (est. $27, 1hr of generation)</li>
             <li>1M token DPO (est. $5.71)</li>
           </ul>
         </li>
+        <li>Results: <a href="https://forge.coreweave.com/wandb/david-heineman/adversarial-pangram-v1">wandb</a></li>
       </ul>
+      <p class="cnote">[For each prompt, the rejected answer is the first answer and the chosen answer is the lowest-scoring answer from the first 200 rewrites. Prompts with no improvement are dropped. –Claude]</p>
+      <figure class="figure is-wide">
+        <div id="fig-dpo"></div>
+        <p class="figure-label">Figure 5. DPO train loss and OpenPangram score on held-out AlpacaEval prompts.</p>
+        <figcaption class="cnote">[The validation score is scored every 4 steps. It falls from 0.66 before training to 0.20 at the last eval (2.15M train tokens, two epochs). –Claude]</figcaption>
+      </figure>
 
-      <h3 id="app:refs">C: References</h3>
-      <p>All code written by AI.</p>
-      <ul>
-        <li>Models: <a href="https://huggingface.co/pangram/editlens_Llama-3.2-3B">pangram/editlens_Llama-3.2-3B</a>, <a href="https://huggingface.co/pangram/editlens_roberta-large">pangram/editlens_roberta-large</a>, <a href="https://huggingface.co/thinkingmachines/Inkling-2-Mini">thinkingmachines/Inkling-2-Mini</a></li>
-        <li>Data: <a href="https://huggingface.co/datasets/tatsu-lab/alpaca">tatsu-lab/alpaca</a>, <a href="https://huggingface.co/datasets/tatsu-lab/alpaca_eval">tatsu-lab/alpaca_eval</a></li>
-        <li>OpenPangram: <a href="https://arxiv.org/abs/2510.03154">arXiv:2510.03154</a>, <a href="https://www.pangram.com/blog/introducing-open-pangram">blog post</a>, <a href="https://github.com/pangramlabs/EditLens">pangramlabs/EditLens</a></li>
-        <li>Pangram tech report: <a href="https://arxiv.org/abs/2607.27183">arXiv:2607.27183</a></li>
-        <li>QUEST: <a href="https://arxiv.org/abs/2406.00049">arXiv:2406.00049</a></li>
+      <h3 id="dpo-examples">Examples from the DPO model</h3>
+      <p>Taken from the DPO model after 2M training steps.</p>
+      <div id="dpo-samples"></div>
+      <p class="cnote">[The two outputs that score near 0.05 both contain the model's planning notes (highlighted), such as "Need answer one standalone English paragraph, 170 words", even though the prompt asks for only the paragraph. The clean answer, about steak, scores 0.92. The training pairs come from the same search, where planning notes are common (see <a class="ref" href="#what-it-finds">What the search finds</a>), so some of the drop in Figure 5 may come from this planning text rather than from more human-sounding prose. –Claude]</p>
+
+      <h2 id="anagram">Results on Anagram</h2>
+      <p>This also works on <a href="https://anagram.cal-data-audit.org">Anagram</a> (<a href="https://huggingface.co/cal-data-audit/anagram-detector">cal-data-audit/anagram-detector</a>).</p>
+      <figure class="figure is-wide">
+        <div id="fig-anagram"></div>
+        <p class="figure-label">Figure 6. The same search with Anagram as the detector.</p>
+        <figcaption class="cnote">[Same generator, prompts and rewrite rule, 100 rounds. Both lines are the mean best score so far. The Anagram score is its weighted AI fraction. The OpenPangram line is the first 100 rounds of Figure 1. Over 100 rounds the Anagram score falls from 0.78 to 0.37 ($0.28), and OpenPangram falls from 0.88 to 0.32 ($1.36). –Claude]</figcaption>
+      </figure>
+
+      <h2 id="next">Next steps</h2>
+      <div class="paragraph-with-sidenote">
+        <aside class="sidenote">
+          <p id="sidenote-10"><span class="sn-num">10</span><a href="https://huggingface.co/pangram/editlens_Llama-3.2-3B">pangram/editlens_Llama-3.2-3B</a></p>
+          <p id="sidenote-11"><span class="sn-num">11</span><a href="https://arxiv.org/abs/2607.27183">Pangram 4 Technical Report</a> (Glickenhaus et al., 2026)</p>
+        </aside>
+        <ul>
+          <li>Reverse-engineer rubrics to write out what the Pangram classifier is thinking? Like <a href="https://openai.com/safety-alignment/argo/">OpenAI's Argo</a>?</li>
+          <li>Better adversarial attacks?
+            <ul>
+              <li>More clever methods than QUEST?</li>
+              <li>What if I have access to model weights?</li>
+              <li>What if I use the classifier logits?</li>
+              <li>Does this work on better detectors? OpenPangram Llama 3.2<sup><a href="#sidenote-10">10</a></sup>? Pangram API<sup><a href="#sidenote-11">11</a></sup>?</li>
+            </ul>
+          </li>
+        </ul>
+      </div>
+
+      <h2 id="appendix">Appendix</h2>
+
+      <h3 id="app:autoresearch">Autoresearch</h3>
+      <p>Finally, I threw autoresearch at the problem, but didn't see great results. See <a href="https://github.com/davidheineman/adversarial-pangram/blob/main/AUTORESEARCH.md">AUTORESEARCH.md</a>.</p>
+      <p class="cnote">[The agent tried other ways to pick the prefix, under fixed rules: the same 128 prompts, the same API, 30 rounds, and the same first answer as the QUEST run (code on the <a href="https://github.com/davidheineman/adversarial-pangram/tree/autoresearch">autoresearch</a> branch). Every method keeps a rewrite only if it beats the current best. –Claude]</p>
+      <ul class="cnote">
+        <li>[<b>QUEST</b>: cut the current best at a uniformly random word (the first 30 rounds of the main run).</li>
+        <li><b>Full restart</b>: no prefix. Sample a fresh answer every round.</li>
+        <li><b>Sentence cuts</b>: cut the current best only at a sentence boundary.</li>
+        <li><b>Early cuts</b>: the cut is the minimum of three uniform draws, so most cuts fall early.</li>
+        <li><b>Four-parent branching</b>: cut a parent picked at random from the four lowest-scoring distinct answers so far, rejected ones included.</li>
+        <li><b>Branch + restarts</b>: four-parent branching, but 15% of rounds sample a fresh answer. –Claude]</li>
       </ul>
-
-      <h3 id="app:code">D: Code and data</h3>
-      <p class="cnote">[Experiment code is at <a href="https://github.com/davidheineman/adversarial-pangram">github.com/davidheineman/adversarial-pangram</a>. This page and the script that builds its data from <code>results/</code> are on the <a href="https://github.com/davidheineman/adversarial-pangram/tree/pages">pages</a> branch. –Claude]</p>
+      <figure class="figure is-wide">
+        <div id="fig-methods"></div>
+        <p class="figure-label">Figure 7. Mean best score for each rewrite method over 30 rounds, extrapolated to 0.</p>
+        <figcaption class="cnote">[Solid lines are observed (rounds 5–30), dashed lines are the same log-linear fit as Figure 4, and labels are projected spend at 0. Hover over a legend entry to isolate a method, or click it to hide one. –Claude]</figcaption>
+      </figure>
+      <div id="tbl-methods"></div>
+      <p class="cnote">[Four-parent branching is the only method clearly ahead of QUEST: a mean best score of 0.43 vs 0.47 after 30 rounds, and a projected ~$4.15 to reach 0 vs ~$10.37. QUEST's 30-round fit ($10.37) is lower than its 200-round fit ($17.17), so all of these 30-round projections likely understate the cost. Read them as a ranking. –Claude]</p>
     </article>
     </div>
   </main>

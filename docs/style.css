@@ -450,3 +450,18 @@ a { color: inherit; }
 .legend-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; vertical-align: middle; margin-right: 4px; }
 .legend-key { display: inline-block; width: 14px; height: 10px; border-radius: 2px; vertical-align: middle; margin-right: 4px; }
 .sidenote img { display: block; width: 100%; margin: 4px 0 6px; border: 1px solid #ecebe6; }
+
+/* ---------- Figure 1: plot + replay side by side ---------- */
+.lead-figure { width: min(100% - 48px, 1100px); }
+.lead-figure #fig-quest { max-width: none; margin: 0; }
+.lead-split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 40px; align-items: start; }
+@media (max-width: 880px) { .lead-split { grid-template-columns: minmax(0, 1fr); gap: 20px; } }
+#fig-replay { font-family: var(--font-sans); padding-top: 8px; }
+.replay-head { min-height: 20px; margin-bottom: 4px; color: #45453f; font-size: 13px; font-weight: 600; }
+.replay-text { overflow: hidden; color: #111; font-size: 13.5px; line-height: 1.45; }
+.replay-status { margin-top: 10px; color: #111; font-size: 13.5px; font-variant-numeric: tabular-nums; }
+.replay-round { display: inline-block; min-width: 76px; margin-right: 8px; color: #8a8a83; }
+.replay-picks { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.replay-picks .chart-tab { font: 12px var(--font-sans); }
+.has-legend-right .chart-legend.is-vertical .legend-key { width: 14px; height: 9px; }
+@media (max-width: 699px) { .has-legend-right .chart-legend.is-vertical { column-gap: 14px; } }

@@ -117,6 +117,26 @@ def planning_counts(runs):
     return out
 
 
+REPLAY_ROWS = (242, 228, 345)  # the README's fruit salad, steak and renewable energy prompts
+
+
+def replays(runs):
+    """Every proposal for a few prompts, each stored as (kept prefix length, new suffix) against the best so far."""
+    out = []
+    for prompt, scored in runs:
+        if prompt["row"] not in REPLAY_ROWS:
+            continue
+        steps, best = [], None
+        for e in scored:
+            words = e["text"].split()
+            p = e["prefix_words"] if best is not None and words[: e["prefix_words"]] == best[: e["prefix_words"]] else 0
+            steps.append({"s": r(e["result"]["score"]), "p": p, "t": " ".join(words[p:]), "a": int(e["accepted"])})
+            if e["accepted"]:
+                best = words
+        out.append({"row": prompt["row"], "q": prompt["instruction"], "steps": steps})
+    return sorted(out, key=lambda x: REPLAY_ROWS.index(x["row"]))
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--repo", type=Path, default=Path("."))
@@ -172,9 +192,10 @@ def main():
 
     OUT.mkdir(parents=True, exist_ok=True)
     site = {"quest": quest, "methods": methods, "anagram": anagram, "dpo": dpo}
+    (OUT / "replay.js").write_text("window.REPLAY = " + json.dumps(replays(runs), ensure_ascii=False, separators=(",", ":")) + ";\n")
     (OUT / "site-data.js").write_text("window.SITE_DATA = " + json.dumps(site, separators=(",", ":")) + ";\n")
     (OUT / "examples.js").write_text("window.EXAMPLES = " + json.dumps(trajectories(runs), ensure_ascii=False, separators=(",", ":")) + ";\n")
-    for p in ("site-data.js", "examples.js"):
+    for p in ("site-data.js", "examples.js", "replay.js"):
         print(p, f"{(OUT / p).stat().st_size / 1e3:.0f} KB")
     print({m["key"]: (m["fit"]["zero"], m["zero_spend"]) for m in methods})
     print({k: (v["zero"], v["zero_spend"]) for k, v in fits.items()})

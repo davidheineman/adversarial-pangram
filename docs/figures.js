@@ -1,13 +1,15 @@
-/* Interactive figures for adversarial-pangram. Data: data/site-data.js and data/examples.js (built by .plotting/build_site.py). */
+/* Interactive figures for adversarial-pangram. Data: data/*.js (built by .plotting/build_site.py). */
 (() => {
   const D = window.SITE_DATA;
   const EX = window.EXAMPLES;
+  const RP = window.REPLAY;
 
-  const COLOR = { best: "#E9A23B", proposal: "#9c9b95", fit100: "#686862", fit200: "#3295B2", anagram: "#9873B9" };
+  const COLOR = { best: "#E9A23B", fit100: "#686862", fit200: "#3295B2", anagram: "#9873B9" };
   const METHOD_COLOR = {
     quest: "#E9A23B", restart: "#3295B2", sentence: "#64A68A",
     branch: "#C94F60", early: "#9873B9", "branch-restart": "#8C6D4F",
   };
+  const VERDICT = { keep: "#167340", reject: "#b22222", bar: "#4477aa" }; // as in the README replay GIF
 
   /* ---------- helpers ---------- */
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
@@ -21,6 +23,7 @@
   const chip = (s, digits = 4) => `<span class="score-chip" style="background:${chipColor(s)}">${s.toFixed(digits)}</span>`;
   const swatch = (c) => `<span class="tip-swatch" style="background:${c}"></span>`;
   const row = (label, value, color) => `<div class="tip-row">${color ? swatch(color) : ""}<span>${label}</span><b>${value}</b></div>`;
+  const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
 
   let tip;
   function showTip(html, event) {
@@ -42,7 +45,6 @@
   }
   const hideTip = () => tip && (tip.style.display = "none");
 
-  // An svg with margins inside `el`; returns the plot group and inner size.
   function frame(el, width, height, m) {
     const svg = d3.select(el).append("svg").attr("class", "chart-svg").attr("width", width).attr("height", height)
       .attr("viewBox", `0 0 ${width} ${height}`);
@@ -55,7 +57,8 @@
     if (o.yTicks) yAx.tickValues(o.yTicks);
     if (o.yFormat) yAx.tickFormat(o.yFormat);
     g.append("g").attr("class", "chart-grid-lines")
-      .call(d3.axisLeft(y).tickValues(o.yTicks || y.ticks()).tickSize(-iw).tickFormat(""));
+      .call(d3.axisLeft(y).tickValues(o.yTicks || y.ticks(o.yCount || 6)).tickSize(-iw).tickFormat(""));
+    if (!o.yTicks && o.yCount) yAx.ticks(o.yCount);
     const xAx = d3.axisBottom(x).tickSizeOuter(0);
     if (o.xTicks) xAx.tickValues(o.xTicks);
     if (o.xFormat) xAx.tickFormat(o.xFormat);
@@ -66,33 +69,43 @@
     if (o.title) g.append("text").attr("class", "chart-title").attr("x", iw / 2).attr("y", o.titleY ?? -12).attr("text-anchor", "middle").text(o.title);
   }
 
-  // Top axis that labels spend at given x positions.
   function topAxis(g, x, positions, labels, iw, label) {
     const ax = d3.axisTop(x).tickValues(positions).tickFormat((_, i) => labels[i]).tickSizeOuter(0);
     g.append("g").attr("class", "chart-axis").call(ax);
     g.append("text").attr("class", "chart-axis-label").attr("x", iw / 2).attr("y", -30).attr("text-anchor", "middle").text(label);
   }
 
-  function handNote(g, text, at, to, anchor = "start") {
+  // Handwritten note at `at` with a curved arrow to `to`; the arrow leaves from the side of the text nearest the target.
+  function handNote(g, text, at, to, anchor = "start", cls = "") {
     const n = g.append("g").attr("class", "chart-focus");
-    const lines = text.split("\n");
-    const t = n.append("text").attr("class", "hand-note").attr("x", at[0]).attr("y", at[1]).attr("text-anchor", anchor);
-    lines.forEach((l, i) => t.append("tspan").attr("x", at[0]).attr("dy", i ? "1.15em" : 0).text(l));
-    const sx = at[0] + (anchor === "end" ? 4 : -4);
-    const sy = at[1] - 4;
-    const mx = (sx + to[0]) / 2;
-    n.append("path").attr("class", "hand-pointer").attr("d", `M${sx},${sy} Q${mx},${sy} ${to[0]},${to[1] - 5}`);
-    n.append("path").attr("class", "hand-arrowhead").attr("d", `M${to[0] - 4},${to[1] - 10} L${to[0]},${to[1] - 4} L${to[0] + 4},${to[1] - 10}`);
+    const t = n.append("text").attr("class", `hand-note ${cls}`).attr("x", at[0]).attr("y", at[1]).attr("text-anchor", anchor);
+    text.split("\n").forEach((l, i) => t.append("tspan").attr("x", at[0]).attr("dy", i ? "1.15em" : 0).text(l));
+    const b = t.node().getBBox();
+    let s;
+    if (to[0] > b.x + b.width + 6) s = [b.x + b.width + 5, b.y + b.height / 2];
+    else if (to[0] < b.x - 6) s = [b.x - 5, b.y + b.height / 2];
+    else if (to[1] > b.y + b.height) s = [b.x + b.width / 2, b.y + b.height + 3];
+    else s = [b.x + b.width / 2, b.y - 3];
+    const side = Math.abs(to[0] - s[0]) > Math.abs(to[1] - s[1]);
+    const c = side ? [to[0], s[1]] : [s[0], to[1]];
+    n.append("path").attr("class", "hand-pointer").attr("d", `M${s[0]},${s[1]} Q${c[0]},${c[1]} ${to[0]},${to[1]}`);
+    const a = Math.atan2(to[1] - c[1], to[0] - c[0]);
+    const head = (da) => [to[0] - 7 * Math.cos(a + da), to[1] - 7 * Math.sin(a + da)];
+    const [h1, h2] = [head(0.45), head(-0.45)];
+    n.append("path").attr("class", "hand-arrowhead").attr("d", `M${h1[0]},${h1[1]} L${to[0]},${to[1]} L${h2[0]},${h2[1]}`);
   }
 
   function legend(root, items, opts = {}) {
     const el = document.createElement("div");
-    el.className = "chart-legend";
+    el.className = "chart-legend" + (opts.vertical ? " is-vertical" : "");
     for (const it of items) {
       const b = document.createElement("button");
       b.type = "button";
       b.className = "chart-legend-item";
-      b.innerHTML = `<span class="legend-line" style="border-color:${it.color};border-top-style:${it.dash ? "dashed" : "solid"}"></span><span>${esc(it.label)}</span>`;
+      const mark = it.fill
+        ? `<span class="legend-key" style="background:${it.color}33;border:1.5px solid ${it.color}"></span>`
+        : `<span class="legend-line" style="border-color:${it.color};border-top-style:${it.dash ? "dashed" : "solid"}"></span>`;
+      b.innerHTML = `${mark}<span>${esc(it.label)}</span>`;
       if (opts.onHover) {
         b.addEventListener("mouseenter", () => opts.onHover(it.key));
         b.addEventListener("mouseleave", () => opts.onHover(null));
@@ -107,86 +120,227 @@
     return el;
   }
 
-  function pills(root, options, active, onChange, label) {
+  // Chart area with a vertical legend on its right; returns the element to draw into and its width.
+  function withLegendRight(el, maxWidth, items, opts = {}) {
     const wrap = document.createElement("div");
-    wrap.className = "chart-controls";
-    if (label) {
-      const s = document.createElement("span");
-      s.style.cssText = "color:#6c6c66;margin-right:4px;align-self:center";
-      s.textContent = label;
-      wrap.appendChild(s);
-    }
-    const buttons = options.map((o) => {
-      const b = document.createElement("button");
-      b.type = "button";
-      b.className = "chart-tab" + (o.value === active ? " is-active" : "");
-      b.textContent = o.label;
-      b.addEventListener("click", () => {
-        buttons.forEach((x) => x.classList.toggle("is-active", x === b));
-        onChange(o.value);
-      });
-      wrap.appendChild(b);
-      return b;
-    });
-    root.appendChild(wrap);
-    return { wrap, buttons };
+    wrap.className = "has-legend-right is-capped";
+    const main = document.createElement("div");
+    main.className = "chart-main";
+    wrap.appendChild(main);
+    el.appendChild(wrap);
+    const lg = legend(wrap, items, { ...opts, vertical: true });
+    const total = Math.min(maxWidth, el.clientWidth || maxWidth);
+    const narrow = innerWidth < 700; // the CSS moves the legend above the chart below 700px
+    const width = narrow ? total : total - lg.getBoundingClientRect().width - 24;
+    return { main, width, legendEl: lg };
   }
 
   const widthOf = (el, max) => Math.min(max, el.clientWidth || max);
 
-  /* ---------- Figure 1: QUEST over 200 rounds ---------- */
+  function hover(g, iw, ih, x, values, y, html, [lo, hi], onMove, onLeave) {
+    const rule = g.append("line").attr("class", "chart-rule").attr("y1", 0).attr("y2", ih).style("display", "none");
+    const dots = g.append("g").attr("class", "chart-focus");
+    g.append("rect").attr("class", "chart-hit").attr("width", iw).attr("height", ih)
+      .on("mousemove", (event) => {
+        const i = Math.max(lo, Math.min(hi, Math.round(x.invert(d3.pointer(event)[0]))));
+        rule.style("display", null).attr("x1", x(i)).attr("x2", x(i));
+        dots.selectAll("circle").data(values(i).filter((d) => d.v != null)).join("circle")
+          .attr("r", 3.2).attr("cx", x(i)).attr("cy", (d) => y(d.v)).attr("fill", (d) => d.c).attr("stroke", "#fff");
+        showTip(html(i), event);
+        if (onMove) onMove(i);
+      })
+      .on("mouseleave", () => { rule.style("display", "none"); dots.selectAll("*").remove(); hideTip(); if (onLeave) onLeave(); });
+  }
+
+  /* ---------- Figure 1 (right): replay of one prompt's rewrites ---------- */
+  // Shared between the two halves of Figure 1.
+  const lead = { replay: null, marker: null };
+
+  function figReplay(el) {
+    const state = el.__state || (el.__state = { idx: 0 });
+    let timer = null, visible = true, scrubbing = false, round = 1, best = null;
+
+    const head = document.createElement("div");
+    head.className = "replay-head";
+    el.appendChild(head);
+    const svgHolder = document.createElement("div");
+    el.appendChild(svgHolder);
+    const textEl = document.createElement("div");
+    textEl.className = "replay-text";
+    el.appendChild(textEl);
+    const status = document.createElement("div");
+    status.className = "replay-status";
+    el.appendChild(status);
+    const picks = document.createElement("div");
+    picks.className = "replay-picks";
+    el.appendChild(picks);
+    RP.forEach((p, i) => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "chart-tab" + (i === state.idx ? " is-active" : "");
+      b.textContent = ["fruit salad", "steak", "renewable energy"][i] || `row ${p.row}`;
+      b.addEventListener("click", () => {
+        picks.querySelectorAll("button").forEach((x) => x.classList.toggle("is-active", x === b));
+        state.idx = i;
+        setup();
+        start(1);
+      });
+      picks.appendChild(b);
+    });
+
+    let P, W, x, bar, cutG, axisMax;
+    function setup() {
+      P = RP[state.idx];
+      // rebuild every proposal, the best answer before each round and the best score after it
+      const steps = P.steps;
+      P.words = [], P.bestBefore = [], P.bestAfter = [], P.bestScore = [];
+      let b = null, bs = Infinity;
+      steps.forEach((s, i) => {
+        const w = (b ? b.slice(0, s.p) : []).concat(s.t ? s.t.split(" ") : []);
+        P.words.push(w);
+        P.bestBefore.push(b);
+        if (s.a) { b = w; bs = s.s; }
+        P.bestAfter.push(b);
+        P.bestScore.push(bs);
+      });
+      axisMax = Math.ceil(d3.max(P.words, (w) => w.length) / 50) * 50;
+      head.innerHTML = `<span class="replay-prompt">${esc(P.q)}</span>`;
+
+      svgHolder.innerHTML = "";
+      W = widthOf(el, 560);
+      const m = { top: 16, right: 12, bottom: 30, left: 4 };
+      const f = frame(svgHolder, W, 74, m);
+      x = d3.scaleLinear().domain([0, axisMax]).range([0, f.iw]);
+      f.g.append("g").attr("class", "chart-axis").attr("transform", "translate(0,22)")
+        .call(d3.axisBottom(x).ticks(5).tickSizeOuter(0));
+      f.g.append("text").attr("class", "chart-axis-label").attr("x", f.iw / 2).attr("y", 54).attr("text-anchor", "middle").style("font-size", "11.5px").text("word position");
+      bar = { kept: f.g.append("rect").attr("y", 4).attr("height", 12).attr("fill", VERDICT.bar),
+              added: f.g.append("rect").attr("y", 4).attr("height", 12).attr("fill", VERDICT.bar) };
+      cutG = f.g.append("g");
+      cutG.append("line").attr("y1", -2).attr("y2", 20).attr("stroke", "#333").attr("stroke-dasharray", "3 2");
+      cutG.append("text").attr("y", -5).attr("text-anchor", "middle").style("font-size", "11px").attr("fill", "#333");
+
+      textEl.style.height = `${TEXT_H}px`;
+    }
+
+    // Like the GIF: shrink the font until the longer of the two answers in a round fits the box.
+    const TEXT_H = 268;
+    const measurer = document.createElement("div");
+    measurer.className = "replay-text";
+    measurer.style.cssText = "position:absolute;visibility:hidden;left:-9999px;top:0;height:auto";
+    document.body.appendChild(measurer);
+    function fit(words) {
+      measurer.style.width = `${textEl.clientWidth}px`;
+      measurer.textContent = words.join(" ");
+      for (let size = 13.5; size > 9.5; size -= 0.5) {
+        measurer.style.fontSize = `${size}px`;
+        if (measurer.offsetHeight <= TEXT_H) return size;
+      }
+      return 9.5;
+    }
+
+    function draw(words, cut, shown, verdict, before, after, r) {
+      const color = verdict == null ? null : verdict ? VERDICT.keep : VERDICT.reject;
+      const kept = words.slice(0, cut ?? shown).join(" ");
+      const added = cut == null ? "" : words.slice(cut, shown).join(" ");
+      textEl.innerHTML = `<span>${esc(kept)}</span>${added ? " " : ""}<span style="${color ? `color:${color}` : ""}">${esc(added)}</span>`;
+      const c = cut ?? shown;
+      bar.kept.attr("x", 0).attr("width", x(c));
+      bar.added.attr("x", x(c)).attr("width", Math.max(0, x(shown) - x(c))).attr("fill", color || VERDICT.bar);
+      cutG.style("display", cut == null ? "none" : null).attr("transform", `translate(${x(cut ?? 0)},0)`);
+      cutG.select("text").text(cut ?? "");
+      let s = `<span class="replay-round">Round ${r}</span>Current OpenPangram score: ${f2(before)}`;
+      if (verdict != null) s += ` <span style="color:${color}">&rarr; ${f2(after)} (${verdict ? "accepted" : "rejected"})</span>`;
+      status.innerHTML = s;
+      if (lead.marker) lead.marker(r);
+    }
+
+    const PHASES = [110, 110, 110, 420];
+    function step(r, phase) {
+      if (!visible || scrubbing) return;
+      const n = P.steps.length - 1;
+      if (r > n) {
+        show(n);
+        timer = setTimeout(() => step(1, 0), 2200);
+        return;
+      }
+      round = r;
+      const s = P.steps[r], w = P.words[r], parent = P.bestBefore[r];
+      const before = P.bestScore[r - 1];
+      if (phase === 0) {
+        textEl.style.fontSize = `${fit(w.length > parent.length ? w : parent)}px`;
+        draw(parent, s.p, s.p, null, before, null, r);
+      }
+      else if (phase === 1) draw(w, s.p, Math.round((w.length + s.p) / 2), null, before, null, r);
+      else if (phase === 2) draw(w, s.p, w.length, null, before, null, r);
+      else draw(w, s.p, w.length, !!s.a, before, s.s, r);
+      timer = setTimeout(() => (phase === 3 ? step(r + 1, 0) : step(r, phase + 1)), PHASES[phase]);
+    }
+    function start(r) {
+      clearTimeout(timer);
+      if (reducedMotion) return show(P.steps.length - 1);
+      step(r, 0);
+    }
+    // show the best answer after round r (used while hovering the left plot)
+    function show(r) {
+      const w = P.bestAfter[r];
+      textEl.style.fontSize = `${fit(w)}px`;
+      draw(w, null, w.length, null, P.bestScore[r], null, r);
+    }
+
+    setup();
+    lead.replay = {
+      scrub(r) { scrubbing = true; clearTimeout(timer); show(r); },
+      release(r) { scrubbing = false; start(Math.min(r + 1, P.steps.length - 1)); },
+    };
+    const io = new IntersectionObserver(([e]) => {
+      const was = visible;
+      visible = e.isIntersecting;
+      if (visible && !was && !scrubbing) start(round);
+      if (!visible) clearTimeout(timer);
+    });
+    io.observe(el);
+    el.__cleanup = () => { clearTimeout(timer); io.disconnect(); measurer.remove(); };
+    start(1);
+  }
+
+  /* ---------- Figure 1 (left): mean best score over 200 rounds ---------- */
   function figQuest(el) {
     const Q = D.quest;
     const n = Q.best.length - 1;
-    const W = widthOf(el, 760);
-    const narrow = W < 520;
-    const m = { top: 56, right: 18, bottom: 46, left: 50 };
-    const { g, iw, ih } = frame(el, W, narrow ? 300 : 350, m);
+    const W = widthOf(el, 560);
+    const narrow = W < 420;
+    const m = { top: 56, right: 14, bottom: 46, left: 48 };
+    const { g, iw, ih } = frame(el, W, 440, m);
+    let lastHover = 0;
     const x = d3.scaleLinear().domain([0, n]).range([0, iw]);
     const y = d3.scaleLinear().domain([0, 1]).range([ih, 0]);
-    axes(g, x, y, iw, ih, { yTicks: d3.range(0, 1.01, 0.2), yFormat: d3.format(".1f"), xLabel: "rounds of rewrites", yLabel: "OpenPangram score" });
+    axes(g, x, y, iw, ih, { yTicks: d3.range(0, 1.01, 0.2), yFormat: d3.format(".1f"), xTicks: d3.range(0, n + 1, narrow ? 100 : 50), xLabel: "rounds of rewrites", yLabel: "OpenPangram score" });
 
     const amounts = d3.range(0, Q.spend[n] + 1e-9, narrow ? 1 : 0.5);
-    // round at which each spend amount was reached (spend is increasing)
     const positions = amounts.map((a) => {
       const i = Math.max(1, d3.bisectLeft(Q.spend, a));
       const s0 = Q.spend[i - 1], s1 = Q.spend[i];
       return i - 1 + (s1 > s0 ? (a - s0) / (s1 - s0) : 0);
     });
     const labels = amounts.map((a) => (a === 0 ? "$0" : usd(a)));
-    if (x(n) - x(positions.at(-1)) < 44) { positions.pop(); labels.pop(); }
+    if (x(n) - x(positions.at(-1)) < 40) { positions.pop(); labels.pop(); }
     positions.push(n); labels.push(usd(Q.spend[n]));
     topAxis(g, x, positions, labels, iw, "Tinker spend");
 
-    const line = (key) => d3.line().x((_, i) => x(i)).y((v) => y(v))(Q[key]);
-    g.append("path").attr("d", line("proposal")).attr("fill", "none").attr("stroke", COLOR.proposal).attr("stroke-width", 1.3).attr("stroke-dasharray", "4 3");
-    g.append("path").attr("d", line("best")).attr("fill", "none").attr("stroke", COLOR.best).attr("stroke-width", 2.4);
-    g.append("text").attr("class", "end-label").attr("x", x(n)).attr("y", y(Q.proposal[n]) - 9).attr("text-anchor", "end").attr("fill", "#6c6c66").text("each round's proposal");
-    g.append("text").attr("class", "end-label").attr("x", x(n)).attr("y", y(Q.best[n]) - 10).attr("text-anchor", "end").attr("fill", "#b87412").text("best so far");
-
+    g.append("path").attr("d", d3.line().x((_, i) => x(i)).y((v) => y(v))(Q.best)).attr("fill", "none").attr("stroke", COLOR.best).attr("stroke-width", 2.4);
     g.append("circle").attr("cx", x(100)).attr("cy", y(Q.best[100])).attr("r", 3.2).attr("fill", COLOR.best);
     handNote(g, `${f2(Q.best[100])} after 100 rounds\n(${usd(Q.spend[100])} for 128 prompts)`,
-      [x(narrow ? 70 : 118), y(narrow ? 0.12 : 0.1)], [x(100), y(Q.best[100]) + 12], "start");
+      [x(narrow ? 40 : 60), y(0.12)], [x(100), y(Q.best[100]) + 6]);
 
-    hover(g, iw, ih, x, (i) => [
-      { v: Q.best[i], c: COLOR.best }, { v: Q.proposal[i], c: COLOR.proposal },
-    ], y, (i) => `<div class="tip-head">Round ${i}</div>${row("Best so far", f3(Q.best[i]), COLOR.best)}${row("Proposal", f3(Q.proposal[i]), COLOR.proposal)}${row("Spend", usd(Q.spend[i]))}`, [0, n]);
-  }
+    // marker that follows the replay on the right
+    const marker = g.append("line").attr("class", "chart-rule").attr("y1", 0).attr("y2", ih).style("stroke", "#c9c8c2");
+    lead.marker = (r) => marker.attr("x1", x(r)).attr("x2", x(r));
 
-  // Shared crosshair hover over integer x positions.
-  function hover(g, iw, ih, x, values, y, html, [lo, hi], invert) {
-    const rule = g.append("line").attr("class", "chart-rule").attr("y1", 0).attr("y2", ih).style("display", "none");
-    const dots = g.append("g").attr("class", "chart-focus");
-    g.append("rect").attr("class", "chart-hit").attr("width", iw).attr("height", ih)
-      .on("mousemove", (event) => {
-        const [mx] = d3.pointer(event);
-        const i = Math.max(lo, Math.min(hi, Math.round(invert ? invert(mx) : x.invert(mx))));
-        rule.style("display", null).attr("x1", x(i)).attr("x2", x(i));
-        dots.selectAll("circle").data(values(i).filter((d) => d.v != null)).join("circle")
-          .attr("r", 3.2).attr("cx", x(i)).attr("cy", (d) => y(d.v)).attr("fill", (d) => d.c).attr("stroke", "#fff");
-        showTip(html(i), event);
-      })
-      .on("mouseleave", () => { rule.style("display", "none"); dots.selectAll("*").remove(); hideTip(); });
+    hover(g, iw, ih, x, (i) => [{ v: Q.best[i], c: COLOR.best }], y,
+      (i) => `<div class="tip-head">Round ${i}</div>${row("Current", f3(Q.best[i]), COLOR.best)}${row("Spend", usd(Q.spend[i]))}`, [0, n],
+      (i) => { lastHover = i; marker.style("display", "none"); if (lead.replay) lead.replay.scrub(i); },
+      () => { marker.style("display", null); if (lead.replay) lead.replay.release(lastHover); });
   }
 
   /* ---------- Examples table (README examples) ---------- */
@@ -202,7 +356,7 @@
       [200, 0.9996, "Renewable energy matters because it offers a cleaner, more sustainable way to meet growing demand for power while reducing harm to the planet."]] },
   ];
   function tblExamples(el) {
-    let h = `<table class="text-table"><thead><tr><th>Round</th><th>Score</th><th>Opening sentence</th></tr></thead><tbody>`;
+    let h = `<table class="text-table"><thead><tr><th>Round</th><th>Score</th><th>Opening sentences</th></tr></thead><tbody>`;
     for (const ex of README_EXAMPLES) {
       h += `<tr class="prompt-row"><td colspan="3">${esc(ex.q)}</td></tr>`;
       for (const [r, s, t] of ex.rows) h += `<tr><td class="num">${r}</td><td>${chip(s)}</td><td>${esc(t)}</td></tr>`;
@@ -216,7 +370,6 @@
     const state = el.__state || (el.__state = { row: 242, round: 200, timer: null });
     const ex = () => byRow.get(state.row);
 
-    // rebuild full texts for the accepted steps
     const texts = (e) => {
       let words = [];
       return e.steps.map((s) => {
@@ -297,7 +450,7 @@
       const y = d3.scaleLinear().domain([0, 1]).range([ih, 0]);
       axes(g, x, y, iw, ih, { yTicks: [0, 0.5, 1], yFormat: d3.format(".1f"), xLabel: "round" });
       const accepted = new Set(e.steps.map((s) => s.r));
-      const best = d3.cumsum(e.scores, () => 0).map((_, i) => d3.min(e.scores.slice(0, i + 1)));
+      const best = e.scores.map((_, i) => d3.min(e.scores.slice(0, i + 1)));
       g.append("path").attr("d", d3.line().curve(d3.curveStepAfter).x((_, i) => x(i)).y((v) => y(v))(best))
         .attr("fill", "none").attr("stroke", COLOR.best).attr("stroke-width", 1.8);
       g.append("g").selectAll("circle").data(e.scores).join("circle")
@@ -337,37 +490,50 @@
     draw();
   }
 
-  /* ---------- Figure 3: per-prompt best score histogram ---------- */
+  /* ---------- Figure 3: overlapping histograms of per-prompt best score ---------- */
   function figHist(el) {
-    const state = el.__state || (el.__state = { round: 200 });
-    const rounds = [0, 10, 30, 100, 200];
-    pills(el, rounds.map((r) => ({ value: r, label: r === 0 ? "first answer" : `${r} rounds` })), state.round, (r) => { state.round = r; draw(); });
-    const holder = document.createElement("div");
-    el.appendChild(holder);
-    const bestAt = (r) => EX.map((e) => d3.min(e.scores.slice(0, r + 1)));
-    const bins = d3.bin().domain([0, 1]).thresholds(d3.range(0.05, 1, 0.05));
-    const ymax = d3.max(rounds, (r) => d3.max(bins(bestAt(r)), (b) => b.length));
-    function draw() {
-      holder.innerHTML = "";
-      const W = widthOf(holder, 620);
-      const m = { top: 14, right: 12, bottom: 46, left: 46 };
-      const { g, iw, ih } = frame(holder, W, 250, m);
-      const x = d3.scaleLinear().domain([0, 1]).range([0, iw]);
-      const y = d3.scaleLinear().domain([0, ymax]).nice().range([ih, 0]);
-      axes(g, x, y, iw, ih, { xTicks: d3.range(0, 1.01, 0.1), xFormat: d3.format(".1f"), xLabel: "best OpenPangram score so far", yLabel: "prompts" });
-      const vals = bestAt(state.round);
-      const bs = bins(vals);
-      g.append("g").selectAll("rect").data(bs).join("rect")
-        .attr("x", (b) => x(b.x0) + 1).attr("width", (b) => Math.max(0, x(b.x1) - x(b.x0) - 2))
-        .attr("y", (b) => y(b.length)).attr("height", (b) => ih - y(b.length)).attr("fill", COLOR.best).attr("rx", 1.5)
-        .on("mousemove", (event, b) => showTip(`<div class="tip-head">${f2(b.x0)}–${f2(b.x1)}</div>${row("Prompts", b.length)}`, event))
-        .on("mouseleave", hideTip);
-      const med = d3.median(vals);
-      g.append("line").attr("x1", x(med)).attr("x2", x(med)).attr("y1", 0).attr("y2", ih).attr("stroke", "#45453f").attr("stroke-dasharray", "3 3");
-      g.append("text").attr("class", "end-label").attr("x", x(med) + (med > 0.8 ? -6 : 6)).attr("y", 10).attr("text-anchor", med > 0.8 ? "end" : "start").attr("fill", "#333")
-        .text(`median ${f2(med)}`);
+    const rounds = [0, 10, 50, 100, 200];
+    const colors = ["#E9A23B", "#D9694A", "#B04674", "#6F3D8F", "#2F3A7A"];
+    const edges = d3.range(0, 1.0001, 0.05);
+    const nb = edges.length - 1;
+    const counts = rounds.map((r) => {
+      const c = new Array(nb).fill(0);
+      for (const e of EX) c[Math.min(nb - 1, Math.floor(d3.min(e.scores.slice(0, r + 1)) / 0.05))] += 1;
+      return c;
+    });
+    const items = rounds.map((r, i) => ({ key: String(r), label: r === 0 ? "round 0 (first answer)" : `round ${r}`, color: colors[i], fill: true }));
+    let g;
+    const { main, width } = withLegendRight(el, 860, items, {
+      onHover: (k) => g.selectAll("[data-name]").classed("is-dim", function () { return k != null && this.dataset.name !== k; }),
+    });
+    const m = { top: 14, right: 12, bottom: 46, left: 46 };
+    const f = frame(main, width, 280, m);
+    g = f.g;
+    const { iw, ih } = f;
+    const x = d3.scaleLinear().domain([0, 1]).range([0, iw]);
+    const cap = d3.max(counts.slice(1), (c) => d3.max(c));
+    const y = d3.scaleLinear().domain([0, Math.ceil((cap * 1.25) / 5) * 5]).range([ih, 0]);
+    axes(g, x, y, iw, ih, { xTicks: d3.range(0, 1.01, 0.1), xFormat: d3.format(".1f"), xLabel: "best OpenPangram score so far", yLabel: "prompts", yCount: 5 });
+    const clipId = "hist-clip";
+    g.append("clipPath").attr("id", clipId).append("rect").attr("width", iw).attr("height", ih + 2).attr("y", -1);
+    const area = d3.area().curve(d3.curveStepAfter).x((d) => x(d[0])).y0(ih).y1((d) => y(d[1]));
+    const line = d3.line().curve(d3.curveStepAfter).x((d) => x(d[0])).y((d) => y(d[1]));
+    counts.forEach((c, i) => {
+      const pts = c.map((v, k) => [edges[k], v]).concat([[1, c[nb - 1]]]);
+      const s = g.append("g").attr("class", "chart-series").attr("data-name", String(rounds[i])).attr("clip-path", `url(#${clipId})`);
+      s.append("path").attr("d", area(pts)).attr("fill", colors[i]).attr("fill-opacity", 0.16);
+      s.append("path").attr("d", line(pts)).attr("fill", "none").attr("stroke", colors[i]).attr("stroke-width", 1.8);
+    });
+    const top0 = counts[0][nb - 1];
+    if (top0 > y.domain()[1]) {
+      handNote(g, `first answers:\n${top0} prompts at 0.95–1`, [x(0.62), y(y.domain()[1] * 0.78)], [x(0.97), 4], "start");
     }
-    draw();
+    g.append("rect").attr("class", "chart-hit").attr("width", iw).attr("height", ih)
+      .on("mousemove", (event) => {
+        const k = Math.max(0, Math.min(nb - 1, Math.floor(x.invert(d3.pointer(event)[0]) / 0.05)));
+        showTip(`<div class="tip-head">Score ${f2(edges[k])}–${f2(edges[k + 1])}</div>` + rounds.map((r, i) => row(items[i].label, counts[i][k], colors[i])).join(""), event);
+      })
+      .on("mouseleave", hideTip);
   }
 
   /* ---------- Figure 4: extrapolation ---------- */
@@ -383,53 +549,52 @@
     const n = Q.best.length - 1;
     const F100 = Q.fits["100"];
     const FN = Q.fits[String(n)];
-    const W = widthOf(el, 680);
-    const m = { top: 56, right: 22, bottom: 46, left: 50 };
-    const { g, iw, ih } = frame(el, W, 340, m);
+    const { main, width } = withLegendRight(el, 880, [
+      { key: "obs", label: `Observed (rounds 5–${n})`, color: COLOR.best },
+      { key: "f100", label: "Fit to first 100", color: COLOR.fit100, dash: true },
+      { key: "fN", label: `Fit to first ${n}`, color: COLOR.fit200, dash: true },
+    ]);
+    const m = { top: 56, right: 16, bottom: 46, left: 50 };
+    const { g, iw, ih } = frame(main, width, 340, m);
     const horizon = Math.max(F100.zero, FN.zero) * 1.12;
     const x = d3.scaleLog().domain([5, horizon]).range([0, iw]);
     const y = d3.scaleLinear().domain([0, 0.8]).range([ih, 0]);
     axes(g, x, y, iw, ih, { xTicks: [5, 10, 20, 50, 100, 200, 500, 1000].filter((v) => v < horizon), xFormat: logTick, yTicks: d3.range(0, 0.81, 0.1), yFormat: d3.format(".1f"), xLabel: "rounds of rewrites (log scale)", yLabel: "OpenPangram score" });
     const pos = [5, 20, 50, 100, n];
-    topAxis(g, x, [...pos, FN.zero], [...pos.map((p) => usd(Q.spend[p])), `~${usd(FN.zero_spend)}`], iw, "Tinker spend");
+    topAxis(g, x, pos, pos.map((p) => usd(Q.spend[p])), iw, "Tinker spend");
 
     const ln = d3.line().x((d) => x(d[0])).y((d) => y(d[1]));
-    const obs = d3.range(5, n + 1).map((i) => [i, Q.best[i]]);
     g.append("path").attr("d", ln(fitLine(F100, 100))).attr("fill", "none").attr("stroke", COLOR.fit100).attr("stroke-width", 1.8).attr("stroke-dasharray", "2 3");
     g.append("path").attr("d", ln(fitLine(FN, n))).attr("fill", "none").attr("stroke", COLOR.fit200).attr("stroke-width", 1.8).attr("stroke-dasharray", "6 4");
-    g.append("path").attr("d", ln(obs)).attr("fill", "none").attr("stroke", COLOR.best).attr("stroke-width", 2.4);
-    for (const [f, c, dy] of [[F100, COLOR.fit100, -8], [FN, COLOR.fit200, -24]]) {
-      g.append("circle").attr("cx", x(f.zero)).attr("cy", y(0)).attr("r", 3.5).attr("fill", c);
-      g.append("text").attr("class", "end-label").attr("x", x(f.zero) + 4).attr("y", y(0) + dy).attr("text-anchor", "end").attr("fill", c)
-        .text(`~${usd(f.zero_spend)} at ${comma(Math.round(f.zero))} rounds`);
-    }
-    const lg = document.createElement("div");
-    el.prepend(lg);
-    legend(lg, [
-      { key: "obs", label: `Observed (rounds 5–${n})`, color: COLOR.best },
-      { key: "f100", label: "Fit to first 100", color: COLOR.fit100, dash: true },
-      { key: "fN", label: `Fit to first ${n}`, color: COLOR.fit200, dash: true },
-    ]);
+    g.append("path").attr("d", ln(d3.range(5, n + 1).map((i) => [i, Q.best[i]]))).attr("fill", "none").attr("stroke", COLOR.best).attr("stroke-width", 2.4);
+    for (const [f, c] of [[F100, COLOR.fit100], [FN, COLOR.fit200]]) g.append("circle").attr("cx", x(f.zero)).attr("cy", y(0)).attr("r", 3.5).attr("fill", c);
+    handNote(g, `fit to first ${n}:\n~${usd(FN.zero_spend)} at ${comma(Math.round(FN.zero))} rounds`, iw < 420 ? [x(FN.zero) - 4, y(0.42)] : [x(330), y(0.45)], [x(FN.zero), y(0) - 7], iw < 420 ? "end" : "start");
+    handNote(g, `fit to first 100:\n~${usd(F100.zero_spend)} at ${comma(Math.round(F100.zero))} rounds`, [x(12), y(0.12)], [x(F100.zero) - 3, y(0) - 6]);
     hover(g, iw, ih, x, (i) => [{ v: Q.best[i], c: COLOR.best }], y,
-      (i) => `<div class="tip-head">Round ${i}</div>${row("Best so far", f3(Q.best[i]), COLOR.best)}${row("Spend", usd(Q.spend[i]))}`, [5, n]);
+      (i) => `<div class="tip-head">Round ${i}</div>${row("Current", f3(Q.best[i]), COLOR.best)}${row("Spend", usd(Q.spend[i]))}`, [5, n]);
   }
 
-  /* ---------- Figure 5 + table: rewrite methods ---------- */
+  /* ---------- Figure 7 + table: rewrite methods (appendix) ---------- */
   function figMethods(el) {
     const M = D.methods;
     const hidden = el.__hidden || (el.__hidden = new Set());
-    const W = widthOf(el, 700);
-    const lg = document.createElement("div");
-    el.appendChild(lg);
+    let g;
+    const apply = () => g.selectAll("[data-name]").style("display", function () { return hidden.has(this.dataset.name) ? "none" : null; });
+    const { main, width, legendEl } = withLegendRight(el, 900, M.map((d) => ({ key: d.key, label: d.name, color: METHOD_COLOR[d.key] })), {
+      onHover: (k) => g.selectAll("[data-name]").classed("is-dim", function () { return k != null && this.dataset.name !== k; }),
+      onToggle: (k) => { hidden.has(k) ? hidden.delete(k) : hidden.add(k); apply(); return hidden.has(k); },
+    });
+    legendEl.querySelectorAll(".chart-legend-item").forEach((b, i) => b.classList.toggle("is-off", hidden.has(M[i].key)));
     const m = { top: 14, right: 26, bottom: 46, left: 50 };
-    const { g, iw, ih } = frame(el, W, 360, m);
+    const f = frame(main, width, 360, m);
+    g = f.g;
+    const { iw, ih } = f;
     const horizon = d3.max(M, (d) => d.fit.zero) * 1.1;
     const x = d3.scaleLog().domain([5, horizon]).range([0, iw]);
     const y = d3.scaleLinear().domain([0, 0.8]).range([ih, 0]);
     axes(g, x, y, iw, ih, { xTicks: [5, 10, 20, 50, 100, 200, 500, 1000].filter((v) => v < horizon), xFormat: logTick, yTicks: d3.range(0, 0.81, 0.1), yFormat: d3.format(".1f"), xLabel: "rounds of rewrites (log scale)", yLabel: "OpenPangram score" });
     const ln = d3.line().x((d) => x(d[0])).y((d) => y(d[1]));
 
-    // stagger the projected-spend labels so close crossings don't overlap
     const order = [...M].sort((a, b) => a.fit.zero - b.fit.zero);
     const level = new Map();
     order.forEach((d, i) => {
@@ -437,7 +602,6 @@
       for (let j = 0; j < i; j++) if (Math.abs(x(order[j].fit.zero) - x(d.fit.zero)) < 50) lv = Math.max(lv, level.get(order[j].key) + 1);
       level.set(d.key, lv);
     });
-
     for (const d of M) {
       const c = METHOD_COLOR[d.key];
       const s = g.append("g").attr("class", "chart-series").attr("data-name", d.key);
@@ -445,15 +609,11 @@
       s.append("path").attr("d", ln(d3.range(5, 31).map((i) => [i, d.best[i]]))).attr("fill", "none").attr("stroke", c).attr("stroke-width", 2.2);
       s.append("circle").attr("cx", x(30)).attr("cy", y(d.best[30])).attr("r", 3).attr("fill", c);
       s.append("circle").attr("cx", x(d.fit.zero)).attr("cy", y(0)).attr("r", 3.5).attr("fill", c);
-      s.append("text").attr("class", "end-label").attr("x", x(d.fit.zero) + (x(d.fit.zero) > iw - 40 ? 5 : 0)).attr("y", y(0) - 10 - 14 * level.get(d.key)).attr("text-anchor", x(d.fit.zero) > iw - 40 ? "end" : "middle").attr("fill", c).text(`~${usd(d.zero_spend)}`);
+      const right = x(d.fit.zero) > iw - 40;
+      s.append("text").attr("class", "end-label").attr("x", x(d.fit.zero) + (right ? 5 : 0)).attr("y", y(0) - 10 - 14 * level.get(d.key))
+        .attr("text-anchor", right ? "end" : "middle").attr("fill", c).text(`~${usd(d.zero_spend)}`);
     }
-    const apply = () => g.selectAll("[data-name]").style("display", function () { return hidden.has(this.dataset.name) ? "none" : null; });
     apply();
-    legend(lg, M.map((d) => ({ key: d.key, label: d.name, color: METHOD_COLOR[d.key] })), {
-      onHover: (k) => g.selectAll("[data-name]").classed("is-dim", function () { return k != null && this.dataset.name !== k; }),
-      onToggle: (k) => { hidden.has(k) ? hidden.delete(k) : hidden.add(k); apply(); return hidden.has(k); },
-    });
-    lg.querySelectorAll(".chart-legend-item").forEach((b, i) => b.classList.toggle("is-off", hidden.has(M[i].key)));
     hover(g, iw, ih, x, (i) => M.filter((d) => !hidden.has(d.key)).map((d) => ({ v: d.best[i], c: METHOD_COLOR[d.key] })), y,
       (i) => `<div class="tip-head">Round ${i}</div>` + [...M].filter((d) => !hidden.has(d.key)).sort((a, b) => a.best[i] - b.best[i])
         .map((d) => row(d.name, f3(d.best[i]), METHOD_COLOR[d.key])).join(""), [5, 30]);
@@ -469,54 +629,41 @@
     el.innerHTML = h + `</tbody></table>`;
   }
 
-  /* ---------- Figure 6: DPO ---------- */
+  /* ---------- Figure 5: DPO ---------- */
   function figDpo(el) {
-    const runs = [
-      { key: "hero", label: "1M-token run", color: COLOR.best, data: D.dpo.hero },
-      { key: "pilot", label: "Pilot (128 pairs)", color: "#3295B2", data: D.dpo.pilot },
-    ];
-    const lg = document.createElement("div");
-    el.appendChild(lg);
-    legend(lg, runs);
+    const run = { label: "Inkling 2 Mini, 1M-token DPO pairs", color: COLOR.best, data: D.dpo.hero };
+    const { main, width } = withLegendRight(el, 1060, [run]);
     const grid = document.createElement("div");
     grid.className = "panel-row";
-    grid.style.cssText = "max-width:920px;margin:0 auto";
-    el.appendChild(grid);
-    const xmax = d3.max(runs, (r) => d3.max(r.data.loss, (d) => d[0]));
+    main.appendChild(grid);
+    grid.style.width = `${width}px`;
+    const xmax = d3.max(run.data.loss, (d) => d[0]);
     const panels = [
-      { key: "loss", title: "DPO train loss", ylab: "loss", width: 1.0, ymax: 0.85 },
-      { key: "val", title: "OpenPangram score, held-out AlpacaEval", ylab: "score", width: 2.0, ymax: 0.75 },
+      { key: "loss", title: "DPO train loss", ylab: "loss", width: 1.0 },
+      { key: "val", title: "OpenPangram score, held-out AlpacaEval", ylab: "score", width: 2.0 },
     ];
+    const cellW = width < 640 ? width : (width - 28) / 2;
     for (const p of panels) {
       const cell = document.createElement("div");
       grid.appendChild(cell);
-      const W = widthOf(cell, 460);
       const m = { top: 28, right: 14, bottom: 46, left: 46 };
-      const { g, iw, ih } = frame(cell, W, 270, m);
+      const { g, iw, ih } = frame(cell, cellW, 270, m);
+      const arr = run.data[p.key];
       const x = d3.scaleLinear().domain([0, xmax]).range([0, iw]);
-      const y = d3.scaleLinear().domain([0, p.ymax]).range([ih, 0]);
-      axes(g, x, y, iw, ih, { xTicks: d3.range(0, xmax + 1, 500000), xFormat: tokens, yTicks: d3.range(0, p.ymax + 0.001, 0.1), yFormat: d3.format(".1f"), xLabel: "train tokens", yLabel: p.ylab, title: p.title });
-      for (const r of [...runs].reverse()) {
-        g.append("path").attr("d", d3.line().x((d) => x(d[0])).y((d) => y(d[1]))(r.data[p.key]))
-          .attr("fill", "none").attr("stroke", r.color).attr("stroke-width", p.width).attr("stroke-opacity", p.key === "loss" ? 0.9 : 1);
-      }
-      // hover: nearest logged point per run
+      const y = d3.scaleLinear().domain(d3.extent(arr, (d) => d[1])).nice().range([ih, 0]);
+      axes(g, x, y, iw, ih, { xTicks: d3.range(0, xmax + 1, 500000), xFormat: tokens, yFormat: d3.format(".1f"), yCount: 5, xLabel: "train tokens", yLabel: p.ylab, title: p.title });
+      g.append("path").attr("d", d3.line().x((d) => x(d[0])).y((d) => y(d[1]))(arr)).attr("fill", "none").attr("stroke", run.color).attr("stroke-width", p.width);
       const rule = g.append("line").attr("class", "chart-rule").attr("y1", 0).attr("y2", ih).style("display", "none");
-      const dots = g.append("g").attr("class", "chart-focus");
+      const dot = g.append("circle").attr("r", 3.2).attr("fill", run.color).attr("stroke", "#fff").style("display", "none");
       g.append("rect").attr("class", "chart-hit").attr("width", iw).attr("height", ih)
         .on("mousemove", (event) => {
           const t = x.invert(d3.pointer(event)[0]);
-          const pts = runs.map((r) => {
-            const arr = r.data[p.key];
-            if (t > arr.at(-1)[0] * 1.02) return null;
-            const i = d3.minIndex(arr, (d) => Math.abs(d[0] - t));
-            return { r, d: arr[i] };
-          }).filter(Boolean);
-          rule.style("display", null).attr("x1", x(t)).attr("x2", x(t));
-          dots.selectAll("circle").data(pts).join("circle").attr("r", 3.2).attr("cx", (q) => x(q.d[0])).attr("cy", (q) => y(q.d[1])).attr("fill", (q) => q.r.color).attr("stroke", "#fff");
-          showTip(`<div class="tip-head">${p.title}</div>` + pts.map((q) => row(`${q.r.label}, ${d3.format(".3s")(q.d[0])} tokens`, f3(q.d[1]), q.r.color)).join(""), event);
+          const d = arr[d3.minIndex(arr, (q) => Math.abs(q[0] - t))];
+          rule.style("display", null).attr("x1", x(d[0])).attr("x2", x(d[0]));
+          dot.style("display", null).attr("cx", x(d[0])).attr("cy", y(d[1]));
+          showTip(`<div class="tip-head">${p.title}</div>${row(`${d3.format(".3s")(d[0])} tokens`, f3(d[1]), run.color)}`, event);
         })
-        .on("mouseleave", () => { rule.style("display", "none"); dots.selectAll("*").remove(); hideTip(); });
+        .on("mouseleave", () => { rule.style("display", "none"); dot.style("display", "none"); hideTip(); });
     }
   }
 
@@ -536,53 +683,48 @@
   function dpoSamples(el) {
     el.innerHTML = DPO_SAMPLES.map((d) => {
       const body = d.paras.map((p) => {
-        if (p.length === 3 || typeof p[2] === "string") return `<p>${esc(p[1])}<mark>${esc(p[2])}</mark></p>`;
+        if (typeof p[2] === "string") return `<p>${esc(p[1])}<mark>${esc(p[2])}</mark></p>`;
         return p[0] ? `<p><mark>${esc(p[1])}</mark></p>` : `<p>${esc(p[1])}</p>`;
       }).join("");
       return `<div class="sample"><div class="sample-head"><span>${esc(d.q)}</span>${chip(d.s)}</div>${body}</div>`;
     }).join("");
   }
 
-  /* ---------- Figure 7: Anagram ---------- */
+  /* ---------- Figure 6: Anagram ---------- */
   function figAnagram(el) {
     const A = D.anagram;
     const Q = D.quest;
     const n = A.best.length - 1;
-    const lg = document.createElement("div");
-    el.appendChild(lg);
     const series = [
-      { label: "OpenPangram, best so far", color: COLOR.best, v: Q.best },
-      { label: "Anagram, best so far", color: COLOR.anagram, v: A.best },
-      { label: "OpenPangram, proposal", color: "#efc98e", v: Q.proposal, dash: true },
-      { label: "Anagram, proposal", color: "#c9b6dc", v: A.proposal, dash: true },
+      { label: "OpenPangram", color: COLOR.best, v: Q.best.slice(0, n + 1), spend: Q.spend },
+      { label: "Anagram", color: COLOR.anagram, v: A.best, spend: A.spend },
     ];
-    legend(lg, series);
-    const W = widthOf(el, 640);
+    const { main, width } = withLegendRight(el, 840, series);
     const m = { top: 14, right: 16, bottom: 46, left: 50 };
-    const { g, iw, ih } = frame(el, W, 300, m);
+    const { g, iw, ih } = frame(main, width, 300, m);
     const x = d3.scaleLinear().domain([0, n]).range([0, iw]);
-    const y = d3.scaleLinear().domain([0, 1]).range([ih, 0]);
-    axes(g, x, y, iw, ih, { yTicks: d3.range(0, 1.01, 0.2), yFormat: d3.format(".1f"), xLabel: "rounds of rewrites", yLabel: "detector score" });
-    for (const s of [...series].reverse()) {
-      g.append("path").attr("d", d3.line().x((_, i) => x(i)).y((v) => y(v))(s.v.slice(0, n + 1)))
-        .attr("fill", "none").attr("stroke", s.color).attr("stroke-width", s.dash ? 1.3 : 2.4).attr("stroke-dasharray", s.dash ? "4 3" : null);
+    const y = d3.scaleLinear().domain(d3.extent(series.flatMap((s) => s.v))).nice().range([ih, 0]);
+    axes(g, x, y, iw, ih, { yFormat: d3.format(".1f"), yCount: 6, xLabel: "rounds of rewrites", yLabel: "detector score" });
+    for (const s of series) {
+      g.append("path").attr("d", d3.line().x((_, i) => x(i)).y((v) => y(v))(s.v)).attr("fill", "none").attr("stroke", s.color).attr("stroke-width", 2.4);
     }
     hover(g, iw, ih, x, (i) => series.map((s) => ({ v: s.v[i], c: s.color })), y,
-      (i) => `<div class="tip-head">Round ${i}</div>${series.map((s) => row(s.label, f3(s.v[i]), s.color)).join("")}${row("Spend, OpenPangram", usd(Q.spend[i]))}${row("Spend, Anagram", usd(A.spend[i]))}`, [0, n]);
+      (i) => `<div class="tip-head">Round ${i}</div>${series.map((s) => row(s.label, f3(s.v[i]), s.color)).join("")}${series.map((s) => row(`Spend, ${s.label}`, usd(s.spend[i]))).join("")}`, [0, n]);
   }
 
   /* ---------- mount ---------- */
   const FIGS = {
-    "fig-quest": figQuest, "tbl-examples": tblExamples, "fig-viewer": figViewer, "fig-hist": figHist,
-    "fig-extrap": figExtrap, "fig-methods": figMethods, "tbl-methods": tblMethods, "fig-dpo": figDpo,
-    "dpo-samples": dpoSamples, "fig-anagram": figAnagram,
+    "fig-replay": figReplay, "fig-quest": figQuest, "tbl-examples": tblExamples, "fig-viewer": figViewer, "fig-hist": figHist,
+    "fig-extrap": figExtrap, "fig-dpo": figDpo, "dpo-samples": dpoSamples, "fig-anagram": figAnagram,
+    "fig-methods": figMethods, "tbl-methods": tblMethods,
   };
   const STATIC = new Set(["tbl-examples", "tbl-methods", "dpo-samples"]);
   function renderAll(onlyResponsive) {
     for (const [id, fn] of Object.entries(FIGS)) {
       const el = document.getElementById(id);
       if (!el || (onlyResponsive && STATIC.has(id))) continue;
-      if (el.__state && el.__state.timer) continue; // don't interrupt a playing viewer
+      if (el.__state && el.__state.timer) continue; // don't interrupt the Figure 2 player
+      if (el.__cleanup) el.__cleanup();
       el.innerHTML = "";
       fn(el);
     }
