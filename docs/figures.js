@@ -572,7 +572,7 @@
     const F = powerFit(Q.best, 100, 10);
     const predCross = F.reach(H);
     const obsCross = Q.best.findIndex((v) => v < H);
-    const logY = el.__logY ?? (el.__logY = true);
+    const logY = el.__logY ?? (el.__logY = false);
     const { main, width, legendEl } = withLegendRight(el, 880, [
       { key: "obs", label: "observed", color: COLOR.best },
       { key: "f100", label: "extrapolation\n(first 100 rewrites)", color: COLOR.fit100, dash: true },
