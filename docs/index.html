@@ -137,24 +137,24 @@
           <p id="sidenote-11"><span class="sn-num">11</span><a href="https://huggingface.co/datasets/davidheineman/adversarial-pangram-dpo">davidheineman/adversarial-pangram-dpo</a></p>
           <p id="sidenote-12"><span class="sn-num">12</span><a href="https://huggingface.co/datasets/tatsu-lab/alpaca_eval">tatsu-lab/alpaca_eval</a></p>
         </aside>
-        <p>Finally, you can fine-tune Inkling to fool the classifier: I use this resampling procedure with Inkling 2 Mini to generate 1M tokens of DPO pairs .<sup><a href="#sidenote-11">11</a></sup> I then fine-tune Inkling 2 Mini on the DPO pairs, achieving a 0.2 average score on held-out AlpacaEval prompts.<sup><a href="#sidenote-12">12</a></sup> The total cost of data gen and DPO training was less than $40 using Tinker.</p>
+        <p>Finally, you can fine-tune Inkling to fool the classifier: I use this resampling procedure with Inkling 2 Mini to generate <span class="cnote">[0.65M &ndash;Claude]</span> tokens of DPO pairs .<sup><a href="#sidenote-11">11</a></sup> I then fine-tune Inkling 2 Mini on the DPO pairs, achieving a <span class="cnote">[0.22 &ndash;Claude]</span> average score on held-out AlpacaEval prompts.<sup><a href="#sidenote-12">12</a></sup> The total cost of data gen and DPO training was <span class="cnote">[$23.18 &ndash;Claude]</span> using Tinker.</p>
       </div>
 
       <p>We use the initial response as the rejected response, and the response after 200 rounds of revision as the accepted response.</p>
 
-      <p>We use DPO on Tinker (84K tokens is $0.17 for 1 epoch. We&rsquo;ll do 3 epochs, taking ~30min). We eval with 32 prompts from AlpacaEval using RoBERTa for val accuracy. We generate 1M token DPO (est. $5.71). <span class="cnote">[Actual: 1,532 pairs (1.1M tokens per epoch), 3 epochs, $5.49 of training plus at most $2.62 of validation, and validation on 128 held-out AlpacaEval prompts. Data generation cost $31.17, so the total is $39.28. &ndash;Claude]</span></p>
+      <p>We use DPO on Tinker (84K tokens is $0.17 for 1 epoch. We&rsquo;ll do 3 epochs, taking ~30min). We eval with 32 prompts from AlpacaEval using RoBERTa for val accuracy. We generate 1M token DPO (est. $5.71). <span class="cnote">[Actual: 1,534 pairs from 1,536 Alpaca prompts at 200 rounds each (0.65M tokens per epoch), 3 epochs, $3.22 of training plus at most $0.66 of validation on 128 held-out AlpacaEval prompts. Data generation cost $19.30, so the total is $23.18. &ndash;Claude]</span></p>
 
       <figure id="fig-dpo-figure" class="figure is-wide">
         <div id="fig-dpo"></div>
         <p class="figure-label">Figure 4. Synthetic DPO training teaches Inkling 2 Mini to evade the OpenPangram classifier.</p>
-        <figcaption>After <span class="cnote">[2.2M &ndash;Claude]</span> tokens of DPO training, Inkling 2 Mini generates samples that achieve <span class="cnote">[0.20 &ndash;Claude]</span> score on OpenPangram.</figcaption>
+        <figcaption>After <span class="cnote">[2.0M &ndash;Claude]</span> tokens of DPO training, Inkling 2 Mini generates samples that achieve <span class="cnote">[0.22 &ndash;Claude]</span> score on OpenPangram.</figcaption>
       </figure>
 
-      <p><span class="david">[TODO: update with new DPO results, ideally these will be below the human baseline.]</span> <span class="cnote">[Figure 4 and this section still show the DPO run from before the fix (<a class="ref" href="#app:fix">Appendix&nbsp;B</a>). Running now with token cuts on the same 1,536 prompts: DPO on the 200-round pairs (1,534 pairs, 0.65M tokens, $17.40 of data for the 11 new shards), then the same prompts extended to 2,000 rounds and DPO on those pairs. I will update Figure 4, these numbers, the examples and the $40 in the title with the best run&rsquo;s total cost when they finish. &ndash;Claude]</span></p>
+      <p><span class="david">[TODO: update with new DPO results, ideally these will be below the human baseline.]</span> <span class="cnote">[Figure 4 and these numbers are now the token-cut DPO run on 200-round pairs, which ends at 0.22, above the human baseline. The same 1,536 prompts have been extended to 2,000 rounds ($153.74 more; 58% of the chosen answers are below the human baseline) and DPO on those pairs is training. I will update Figure 4, these numbers, the examples and the $40 in the title when it finishes. &ndash;Claude]</span></p>
 
       <h3 id="dpo-examples">Example outputs</h3>
 
-      <p>Here are samples from our running examples taken from the DPO model at the end of training: <span class="cnote">[These samples are still from the earlier DPO model, and one still contains Inkling&rsquo;s planning notes. I will replace them with samples from the new DPO model when it finishes training. &ndash;Claude]</span></p>
+      <p>Here are samples from our running examples taken from the DPO model at the end of training: <span class="cnote">[These samples are from the token-cut DPO model trained on 200-round pairs (the first sample per prompt, not picked). I will replace them with samples from the 2,000-round model when it finishes. &ndash;Claude]</span></p>
 
       <div id="dpo-samples"></div>
 
