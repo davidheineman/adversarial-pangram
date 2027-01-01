@@ -38,6 +38,7 @@ ap = argparse.ArgumentParser()
 ap.add_argument("--hero")
 ap.add_argument("--extra", nargs="*", default=[])
 ap.add_argument("--samples", help="run whose samples.json (from src/sample_dpo.py) replaces the DPO examples")
+ap.add_argument("--samples-key", default="dpo_samples", help="dpo_samples (Figure 4 examples) or dpo_samples_new (appendix)")
 args = ap.parse_args()
 site = json.loads(OUT.read_text().split("=", 1)[1].rstrip().rstrip(";"))
 if args.hero:
@@ -52,6 +53,6 @@ for item in args.extra:
 if args.extra:
     site["dpo_runs"] = runs
 if args.samples:
-    site["dpo_samples"] = [{"q": d["q"], "s": r(d["s"]), "text": d["text"]} for d in json.loads((RESULTS / args.samples / "samples.json").read_text())]
-    print("samples", args.samples, len(site["dpo_samples"]))
+    site[args.samples_key] = [{"q": d["q"], "s": r(d["s"]), "text": d["text"]} for d in json.loads((RESULTS / args.samples / "samples.json").read_text())]
+    print("samples", args.samples, args.samples_key)
 OUT.write_text("window.SITE_DATA = " + json.dumps(site, separators=(",", ":")) + ";\n")

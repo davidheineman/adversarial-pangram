@@ -171,7 +171,7 @@
       <figure id="fig-anagram-figure" class="figure">
         <div id="fig-anagram"></div>
         <p class="figure-label">Figure 5. Anagram and IdeaLens 2 are harder to fool compared to OpenPangram.</p>
-        <figcaption>Average score for 1K rewrites using newer AI text detection classifiers. For 1K rewrites, both experiments did not reach the human baseline.</figcaption>
+        <figcaption>Average score for 1K rewrites using newer AI text detection classifiers. For 1K rewrites, both experiments did not reach the human baseline.<span class="cnote">[After 1,000 rounds IdeaLens 2 still averages 0.97 ($13.58 of generation). Anagram falls from 0.81 to 0.17 after 1,176 rounds ($19.25), still above its human baseline of 0.02; a few prompts timed out on Tinker and need a resume to reach 2,000 rounds. &ndash;Claude]</span></figcaption>
       </figure>
 
       <p>Anagram likely could be fooled with a substantially larger budget, however I&rsquo;m quite impressed that IdeaLens 2 is not susceptible to this hack! This is likely because Inkling 2 Mini is not able to get any marginal improvements from resampling.</p>
@@ -214,6 +214,20 @@
         <p class="figure-label">Figure A1. Autoresearch reduced sampling costs to fool the classifier by 5x.</p>
         <figcaption>5 methods proposed by Claude to improve the sampling costs, where we test each method with 30 rounds of revision and extrapolate to the human baseline.</figcaption>
       </figure>
+
+      <h3 id="app:dpo-plain">B: DPO with the instruction-echo fix</h3>
+
+      <p><span class="cnote">[These runs use the same 1,536 prompts, with the length rule removed from the user prompt, which stops most of Inkling&rsquo;s planning notes. Both use 200 rounds of rewrites per prompt ($19.30 of data generation). One trains on all 1,534 pairs (634K tokens), the other only on the 648 pairs whose chosen answer scores below the human baseline (243K tokens). The filtered run ends at 0.22 on the held-out prompts ($1.20 of training plus at most $1.09 of validation). The run on all pairs is still training. &ndash;Claude]</span></p>
+
+      <figure id="fig-dpo-runs-figure" class="figure is-wide">
+        <div id="fig-dpo-runs"></div>
+        <p class="figure-label">Figure B1. DPO with the instruction-echo fix.</p>
+        <figcaption><span class="cnote">[Validation score on 128 held-out AlpacaEval prompts for DPO on all 200-round pairs and on only the pairs whose chosen answer is below the human baseline. &ndash;Claude]</span></figcaption>
+      </figure>
+
+      <p><span class="cnote">[Samples from the filtered model. Its low scores come from gaming the classifier, not from human-sounding text: one answer degenerates into runs of dots, one brings the planning notes back, and all three put spaces before punctuation. That spacing comes from how the search splices a regenerated suffix onto the kept prefix: 55% of chosen answers have it and 0% of rejected answers do, so DPO learns it. &ndash;Claude]</span></p>
+
+      <div id="dpo-samples-new"></div>
     </article>
     </div>
   </main>

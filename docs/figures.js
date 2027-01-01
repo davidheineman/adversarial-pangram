@@ -727,9 +727,10 @@
       [false, "Renewable energy matters because it reduces our dependence on finite fuels, lowers emissions, and improves public health, since burning coal, oil and gas releases soot, nitrogen oxides and other pollutants that harm lungs and contribute to disease. Solar, wind, water and geothermal resources are widely available and can be replenished, so they offer a more stable long-term energy supply than depleting reserves. Using them helps stabilize prices and reduces the economic and political risks tied to concentrated fossil fuel imports. Renewables also create jobs in manufacturing, installation, maintenance and research, supporting rural and urban economies alike. They are especially important as climate change intensifies: cutting greenhouse gas emissions is a central way to slow warming, protect ecosystems, and reduce pressure on water, forests and coastal regions. Grids can be made more resilient with distributed generation, storage and smart controls, but the transition requires up-front investment, planning and social support. In short, renewable energy is not simply an alternative to fossil fuels; it is a practical and urgent way to secure energy for people and the planet. ", "Need ~145-190 words; must answer one standalone paragraph, no title."],
     ] },
   ];
-  function dpoSamples(el) {
+  function dpoSamples(el, key = "dpo_samples") {
     // samples from the current Figure 4 model (data), else the README's original examples
-    const samples = D.dpo_samples ? D.dpo_samples.map((d) => ({ q: d.q, s: d.s, paras: [[false, d.text]] })) : DPO_SAMPLES;
+    if (key !== "dpo_samples" && !D[key]) return;
+    const samples = D[key] ? D[key].map((d) => ({ q: d.q, s: d.s, paras: [[false, d.text]] })) : DPO_SAMPLES;
     el.innerHTML = samples.map((d) => {
       const body = d.paras.map((p) => {
         if (typeof p[2] === "string") return `<p>${esc(p[1])}<mark>${esc(p[2])}</mark></p>`;
@@ -770,9 +771,9 @@
   const FIGS = {
     "fig-replay": figReplay, "fig-quest": figQuest, "tbl-examples": tblExamples, "fig-viewer": figViewer,
     "fig-extrap": figExtrap, "fig-dpo": figDpo, "dpo-samples": dpoSamples, "fig-anagram": figAnagram,
-    "fig-methods": figMethods, "fig-dpo-runs": figDpoRuns,
+    "fig-methods": figMethods, "fig-dpo-runs": figDpoRuns, "dpo-samples-new": (el) => dpoSamples(el, "dpo_samples_new"),
   };
-  const STATIC = new Set(["tbl-examples", "dpo-samples"]);
+  const STATIC = new Set(["tbl-examples", "dpo-samples", "dpo-samples-new"]);
   function renderAll(onlyResponsive) {
     for (const [id, fn] of Object.entries(FIGS)) {
       const el = document.getElementById(id);
