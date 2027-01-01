@@ -595,11 +595,13 @@
 
     const narrow = iw < 420;
     // one note: the extrapolation's score at the round the observed curve crosses the human-text line
-    const obs = Q.best[obsCross], pred = F.at(obsCross);
-    g.append("circle").attr("cx", x(obsCross)).attr("cy", y(pred)).attr("r", 3.5).attr("fill", COLOR.fit100);
+    // (or at the last round, if it never does)
+    const at = obsCross > 0 ? obsCross : n;
+    const obs = Q.best[at], pred = F.at(at);
+    g.append("circle").attr("cx", x(at)).attr("cy", y(pred)).attr("r", 3.5).attr("fill", COLOR.fit100);
     const e = d3.format("+.1%")((pred - obs) / obs);
-    handNote(g, `extrapolation predicted ${f3(pred)} score\nafter ${d3.format(".2~s")(obsCross).replace("k", "K")} rewrites, ${f3(obs)} actual\n(${e} error)`,
-      narrow ? [x(300), y(0.66)] : [x(520), y(0.66)], [x(obsCross) - 5, y(pred) - 8], "middle", -0.15);
+    handNote(g, `extrapolation predicted ${f3(pred)} score\nafter ${d3.format(".2~s")(at).replace("k", "K")} rewrites, ${f3(obs)} actual\n(${e} error)`,
+      narrow ? [x(300), y(0.66)] : [x(520), y(0.66)], [x(at) - 5, y(pred) - 8], "middle", -0.15);
     hover(g, iw, ih, x, (i) => [{ v: Q.best[i], c: COLOR.best }, { v: F.at(i), c: COLOR.fit100 }], y,
       (i) => `<div class="tip-head">Round ${i}</div>${row("observed", f3(Q.best[i]), COLOR.best)}${row("fit", f3(F.at(i)), COLOR.fit100)}${row("spend", usd(Q.spend[i]))}`, [10, n]);
   }
@@ -666,6 +668,38 @@
   /* ---------- Figure 4: DPO ---------- */
   const DPO_COLORS = ["#E9A23B", "#3295B2", "#C94F60", "#64A68A", "#9873B9"];
   function figDpo(el) { dpoPanels(el, [{ label: "Inkling 2 Mini", color: COLOR.best, data: D.dpo.hero }]); }
+  /* ---------- Appendix B: word cut (spacing bug) vs token cut ---------- */
+  function figFix(el) {
+    const W0 = D.quest_wordcut, Q = D.quest;
+    if (!W0) return;
+    const H = HU.openpangram.mean;
+    const series = [
+      { key: "word", label: "word cut (spacing bug)", color: "#8a8a83", v: W0.best },
+      { key: "token", label: "token cut (fixed)", color: COLOR.best, v: Q.best },
+    ];
+    const n = d3.max(series, (s) => s.v.length - 1);
+    const { main, width } = withLegendRight(el, 840, [...series, { key: "human", label: "human text", color: "#8a8a83", dash: true }]);
+    const m = { top: 14, right: 16, bottom: 46, left: 50 };
+    const { g, iw, ih } = frame(main, width, 280, m);
+    const x = d3.scaleLog().domain([10, n]).range([0, iw]);
+    const y = d3.scaleLog().domain([0.07, 1]).range([ih, 0]);
+    const xTicks = (iw < 420 ? [10, 100, 1000] : [10, 20, 50, 100, 200, 500, 1000, 2000]).filter((v) => v <= n);
+    axes(g, x, y, iw, ih, { xTicks, xFormat: logTick, yTicks: [0.07, 0.1, 0.2, 0.3, 0.5, 0.7, 1], yFormat: d3.format("~g"), xLabel: "rounds of rewrites (log scale)", yLabel: "OpenPangram score (log scale)" });
+    humanRule(g, iw, y, H, "", "#8a8a83");
+    for (const s of series) {
+      g.append("path").attr("d", d3.line().x((_, i) => x(i + 10)).y((v) => y(v))(s.v.slice(10))).attr("fill", "none")
+        .attr("stroke", s.color).attr("stroke-width", 2.4);
+    }
+    // the word-cut run's best answers at its last round, rescored with the spaces before punctuation removed
+    const wn = W0.best.length - 1;
+    g.append("circle").attr("cx", x(wn)).attr("cy", y(W0.respaced_2000)).attr("r", 3.5).attr("fill", "#45453f");
+    handNote(g, `word cut at ${comma(wn)} rewrites, rescored\nwithout the stray spaces: ${f3(W0.respaced_2000)}`,
+      iw < 420 ? [x(200), y(0.5)] : [x(300), y(0.5)], [x(wn) - 5, y(W0.respaced_2000) - 8], "middle", -0.15);
+    const at = (s, i) => i < s.v.length;
+    hover(g, iw, ih, x, (i) => series.filter((s) => at(s, i)).map((s) => ({ v: s.v[i], c: s.color })), y,
+      (i) => `<div class="tip-head">Round ${i}</div>${series.filter((s) => at(s, i)).map((s) => row(s.label, f3(s.v[i]), s.color)).join("")}`, [10, n]);
+  }
+
   function figDpoRuns(el) {
     if (!D.dpo_runs) return;
     dpoPanels(el, Object.values(D.dpo_runs).map((r, i) => ({ label: r.label, color: DPO_COLORS[i % DPO_COLORS.length], data: r })));
@@ -771,7 +805,7 @@
   const FIGS = {
     "fig-replay": figReplay, "fig-quest": figQuest, "tbl-examples": tblExamples, "fig-viewer": figViewer,
     "fig-extrap": figExtrap, "fig-dpo": figDpo, "dpo-samples": dpoSamples, "fig-anagram": figAnagram,
-    "fig-methods": figMethods, "fig-dpo-runs": figDpoRuns, "dpo-samples-new": (el) => dpoSamples(el, "dpo_samples_new"),
+    "fig-methods": figMethods, "fig-dpo-runs": figDpoRuns, "fig-fix": figFix, "dpo-samples-new": (el) => dpoSamples(el, "dpo_samples_new"),
   };
   const STATIC = new Set(["tbl-examples", "dpo-samples", "dpo-samples-new"]);
   function renderAll(onlyResponsive) {

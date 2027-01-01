@@ -89,6 +89,20 @@ def run_curve(directory, cap=None):
             "spend": [r(c - costs[0]) for c in costs]}, runs
 
 
+def kept_words(e, words, parent):
+    """Words of `words` kept from the parent: the recorded word prefix (word cuts), or the shared leading
+    words (token cuts, which can split a word, so the cut word itself counts as new)."""
+    if parent is None:
+        return 0
+    if "prefix_words" in e:
+        p = e["prefix_words"]
+        return p if words[:p] == parent[:p] else 0
+    p = 0
+    while p < min(len(words), len(parent)) and words[p] == parent[p]:
+        p += 1
+    return p
+
+
 def trajectories(runs):
     """Accepted rewrites per prompt, each stored as the kept prefix length plus the new suffix."""
     out = []
@@ -98,9 +112,7 @@ def trajectories(runs):
             if not e["accepted"]:
                 continue
             words = e["text"].split()
-            p = e["prefix_words"]
-            if parent is not None and words[:p] != parent[:p]:
-                p = 0  # prefix does not match the previous best: store the full text
+            p = kept_words(e, words, parent)  # 0 when the prefix does not match: store the full text
             steps.append({"r": i, "s": r(e["result"]["score"]), "p": p, "t": " ".join(words[p:])})
             parent = words
         out.append({"row": prompt["row"], "q": prompt["instruction"],
@@ -151,7 +163,7 @@ def replays(runs, count):
         steps, best = [], None
         for e in scored[: REPLAY_ROUNDS + 1]:
             words = e["text"].split()
-            p = e["prefix_words"] if best is not None and words[: e["prefix_words"]] == best[: e["prefix_words"]] else 0
+            p = kept_words(e, words, best)
             mid = round((len(words) + p) / 2)
             steps.append({"s": r(e["result"]["score"]), "p": p, "t": " ".join(words[p:]), "a": int(e["accepted"]),
                           "k": [count(words[:p]), count(words[:mid]), count(words)]})

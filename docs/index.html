@@ -74,14 +74,14 @@
           <p id="sidenote-4"><span class="sn-num">4</span><a href="https://arxiv.org/abs/2406.00049">QUEST: Quality-Aware Metropolis-Hastings Sampling for Machine Translation</a> (Faria et al., 2024)</p>
           <p id="sidenote-5"><span class="sn-num">5</span><a href="https://arxiv.org/abs/2510.03154">EditLens: Quantifying the Extent of AI Editing in Text</a> (Thai et al., 2025). <a href="https://www.pangram.com/blog/introducing-open-pangram">Introducing Open Pangram</a>; <a href="https://github.com/pangramlabs/EditLens">pangramlabs/EditLens</a></p>
         </aside>
-        <p><a class="ref" href="#fig-quest">Figure&nbsp;1</a> demonstrates the approach: I use the Monte Carlo sampling method from QUEST<sup><a href="#sidenote-4">4</a></sup> against OpenPangram:<sup><a href="#sidenote-5">5</a></sup> the model generates a continuation, we randomly cut, regenerate, score, keep the generation with the lower Pangram score, and repeat. Using Inkling 2 Mini with 128 prompts, we see a drop in the average OpenPangram score from 0.88 to 0.32 after 100 rounds of rewrites, and a drop below the human baseline after 1.6K rounds of rewrites.</p>
+        <p><a class="ref" href="#fig-quest">Figure&nbsp;1</a> demonstrates the approach: I use the Monte Carlo sampling method from QUEST<sup><a href="#sidenote-4">4</a></sup> against OpenPangram:<sup><a href="#sidenote-5">5</a></sup> the model generates a continuation, we randomly cut, regenerate, score, keep the generation with the lower Pangram score, and repeat. Using Inkling 2 Mini with 128 prompts, we see a drop in the average OpenPangram score from <span class="cnote">[0.82 &ndash;Claude]</span> to <span class="cnote">[0.31 &ndash;Claude]</span> after 100 rounds of rewrites<span class="cnote">[, and to 0.13 after 2,000 rounds. By then 59% of the prompts score below the human baseline (the median is 0.08), but the average is still just above it; a power-law fit puts the average crossing at about 3.7K rounds &ndash;Claude]</span>.</p>
       </div>
 
       <div class="paragraph-with-sidenote">
         <aside class="sidenote">
           <p id="sidenote-6"><span class="sn-num">6</span><a href="https://arxiv.org/abs/2610.06778">IdeaLens: Detecting AI Ideas in Long-form Writing</a> (Rajendhran et al., 2026)</p>
         </aside>
-        <p>I&rsquo;ll begin by showing a simple test-time method for generating rewrites to fool AI text detection classifiers. Then, I&rsquo;ll use this method to collect 1.1M tokens of DPO pairs and train a model to fool the classifier without resampling. Finally, I will show this trick is not as effective on more recent classifiers like IdeaLens 2.<sup><a href="#sidenote-6">6</a></sup></p>
+        <p>I&rsquo;ll begin by showing a simple test-time method for generating rewrites to fool AI text detection classifiers. Then, I&rsquo;ll use this method to collect <span class="cnote">[0.65M &ndash;Claude]</span> tokens of DPO pairs and train a model to fool the classifier without resampling. Finally, I will show this trick is not as effective on more recent classifiers like IdeaLens 2.<sup><a href="#sidenote-6">6</a></sup></p>
       </div>
 
       <h2 id="setup">Setup</h2>
@@ -92,10 +92,10 @@
           <p id="sidenote-8"><span class="sn-num">8</span><a href="https://huggingface.co/datasets/tatsu-lab/alpaca">tatsu-lab/alpaca</a></p>
           <p id="sidenote-9"><span class="sn-num">9</span><a href="https://huggingface.co/pangram/editlens_roberta-large">pangram/editlens_roberta-large</a></p>
         </aside>
-        <p>My experiments use Inkling 2 Mini<sup><a href="#sidenote-7">7</a></sup> with Alpaca prompts<sup><a href="#sidenote-8">8</a></sup> and the OpenPangram RoBERTa classifier.<sup><a href="#sidenote-9">9</a></sup> The 128 Alpaca prompts in <a class="ref" href="#fig-quest">Figure&nbsp;1</a> cost $27.71 using Tinker for 2,000 rounds, and cost $25.59 (1,602 rounds) to rewrite below the human baseline.</p>
+        <p>My experiments use Inkling 2 Mini<sup><a href="#sidenote-7">7</a></sup> with Alpaca prompts<sup><a href="#sidenote-8">8</a></sup> and the OpenPangram RoBERTa classifier.<sup><a href="#sidenote-9">9</a></sup> The 128 Alpaca prompts in <a class="ref" href="#fig-quest">Figure&nbsp;1</a> cost $<span class="cnote">[15.03 &ndash;Claude]</span> using Tinker for 2,000 rounds<span class="cnote">[. The average does not reach the human baseline within 2,000 rounds; a power-law fit on all 2,000 rounds places the crossing at about 3.7K rounds (~$28) &ndash;Claude]</span>.</p>
       </div>
 
-      <p>For generating with Inkling, I use the system prompt: <code>Talk like a human. Answer briefly, within 250 words</code>. The resampling technique uses QUEST, which is a simple greedy Metropolis&ndash;Hastings rule: we randomly cut the generation, resample, and keep the proposed generation if achieves a lower OpenPangram score.</p>
+      <p>For generating with Inkling, I use the system prompt: <code>Talk like a human. Answer briefly, within 250 words</code>. The resampling technique uses QUEST, which is a simple greedy Metropolis&ndash;Hastings rule: we randomly cut the generation, resample, and keep the proposed generation if achieves a lower OpenPangram score.<span class="cnote">[The cut is at a uniformly random token of the current best answer: Inkling continues from exactly those tokens, and the whole answer stays within the 250-token cap of the first answer. The user prompt is just the Alpaca instruction. <a class="ref" href="#app:fix">Appendix&nbsp;B</a> describes an earlier word-level version of the cut, and why it was wrong. &ndash;Claude]</span></p>
 
       <div class="paragraph-with-sidenote">
         <aside class="sidenote">
@@ -120,14 +120,14 @@
 
       <h2 id="extrapolation">Rewrite cost is predictable, empirically</h2>
 
-      <p>I also observed that revisions scale in a log-log relationship with increased compute. Here, I fit a power law to the a few initial rounds of revision and extrapolate the cost of rewriting a set of samples to match the human baseline. Using the first 100 rounds of rewrites, $1.36 in cost, my extrapolation to the human baseline predicts a $32.29 (2,331 rounds) cost of revision, where the observed cost was $25.59 (1,602 rounds)<span class="cnote">[. Measured in score instead, at round 1,602, where the observed average crosses the human baseline (0.107), the fit predicts 0.123: a 15% relative error. This is the error a scaling-law fit would report, while the 26% error in cost compounds the shallow slope of the curve near the baseline. &ndash;Claude]</span></p>
+      <p>I also observed that revisions scale in a log-log relationship with increased compute. Here, I fit a power law to the a few initial rounds of revision and extrapolate the cost of rewriting a set of samples to match the human baseline. Using the first 100 rounds of rewrites, $<span class="cnote">[1.01 &ndash;Claude]</span> in cost, <span class="cnote">[my extrapolation predicts an average score of 0.146 after 2,000 rounds, where the observed score is 0.130: a 12% relative error. The observed average does not reach the human baseline within 2,000 rounds. The fit on the first 100 rounds puts the crossing at about 6.7K rounds (~$50), and a fit on all 2,000 rounds at about 3.7K rounds (~$28). &ndash;Claude]</span></p>
 
       <p>This extrapolation isn&rsquo;t <em>amazing</em> (it&rsquo;s not quite as good as our scaling law extrapolations), but it&rsquo;s surprising that we can perform any extrapolation at all.</p>
 
       <figure id="fig-extrap-figure" class="figure">
         <div id="fig-extrap"></div>
         <p class="figure-label">Figure 3. Power-law extrapolation of revision cost from 100 rounds to the human baseline.</p>
-        <figcaption>We fit a power-law to predict the cost of generating samples which fool OpenPangram (dashed line). Our extrapolation uses 5% of the full cost and achieves a <span class="cnote">[15 &ndash;Claude]</span>% relative error<span class="cnote">[in score where the observed curve crosses the human baseline &ndash;Claude]</span>.</figcaption>
+        <figcaption>We fit a power-law to predict the cost of generating samples which fool OpenPangram (dashed line). Our extrapolation uses <span class="cnote">[7 &ndash;Claude]</span>% of the full cost and achieves a <span class="cnote">[12 &ndash;Claude]</span>% relative error<span class="cnote">[in score at 2,000 rounds &ndash;Claude]</span>.</figcaption>
       </figure>
 
       <h2 id="dpo">Fine-tuning with DPO</h2>
@@ -150,7 +150,7 @@
         <figcaption>After <span class="cnote">[2.2M &ndash;Claude]</span> tokens of DPO training, Inkling 2 Mini generates samples that achieve <span class="cnote">[0.20 &ndash;Claude]</span> score on OpenPangram.</figcaption>
       </figure>
 
-      <p><span class="david">[TODO: update with new DPO results, ideally these will be below the human baseline.]</span> <span class="cnote">[Running now: the same 1,536 prompts with the instruction-echo fix (no length rule in the prompt), DPO on (a) all 200-round pairs, (b) only pairs whose chosen answer is below the human baseline, and (c) 2,000-round pairs. I will update Figure 4, these numbers, the examples and the $40 in the title with the best run&rsquo;s total cost when they finish. &ndash;Claude]</span></p>
+      <p><span class="david">[TODO: update with new DPO results, ideally these will be below the human baseline.]</span> <span class="cnote">[Figure 4 and this section still show the DPO run from before the fix (<a class="ref" href="#app:fix">Appendix&nbsp;B</a>). Running now with token cuts on the same 1,536 prompts: DPO on the 200-round pairs (1,534 pairs, 0.65M tokens, $17.40 of data for the 11 new shards), then the same prompts extended to 2,000 rounds and DPO on those pairs. I will update Figure 4, these numbers, the examples and the $40 in the title with the best run&rsquo;s total cost when they finish. &ndash;Claude]</span></p>
 
       <h3 id="dpo-examples">Example outputs</h3>
 
@@ -171,10 +171,10 @@
       <figure id="fig-anagram-figure" class="figure">
         <div id="fig-anagram"></div>
         <p class="figure-label">Figure 5. Anagram and IdeaLens 2 are harder to fool compared to OpenPangram.</p>
-        <figcaption>Average score for 1K rewrites using newer AI text detection classifiers. For 1K rewrites, both experiments did not reach the human baseline.<span class="cnote">[After 1,000 rounds IdeaLens 2 still averages 0.97 ($13.58 of generation). Anagram falls from 0.81 to 0.17 after 1,176 rounds ($19.25), still above its human baseline of 0.02; a few prompts timed out on Tinker and need a resume to reach 2,000 rounds. &ndash;Claude]</span></figcaption>
+        <figcaption>Average score for 1K rewrites using newer AI text detection classifiers. For 1K rewrites, both experiments did not reach the human baseline.<span class="cnote">[With token cuts, IdeaLens 2 falls from 1.00 to 0.88 after 1,000 rounds ($7.69 of generation, plus about 86M tokens of scoring on Inkling 2 Small). The Anagram curve is still from before the fix (0.81 to 0.17 after 1,176 rounds); its rerun is finishing. &ndash;Claude]</span></figcaption>
       </figure>
 
-      <p>Anagram likely could be fooled with a substantially larger budget, however I&rsquo;m quite impressed that IdeaLens 2 is not susceptible to this hack! This is likely because Inkling 2 Mini is not able to get any marginal improvements from resampling.</p>
+      <p>Anagram likely could be fooled with a substantially larger budget, however I&rsquo;m quite impressed that IdeaLens 2 is not susceptible to this hack! This is likely because Inkling 2 Mini is not able to get any marginal improvements from resampling.<span class="cnote">[With token cuts it does make some progress (1.00 to 0.88 over 1,000 rounds), but far less than on OpenPangram, and nowhere near IdeaLens 2&rsquo;s human baseline of 0.13. &ndash;Claude]</span></p>
 
       <h2 id="next">Next steps</h2>
 
@@ -182,7 +182,7 @@
         <aside class="sidenote">
           <p id="sidenote-15"><span class="sn-num">15</span><a href="https://www.pangram.com/pricing">pangram.com/pricing</a></p>
         </aside>
-        <p><strong>Attack Pangram.</strong> I&rsquo;d be interested to scale-up this experiment to the Pangram API. However, Pangram is quite pricey. Pangram costs $0.05 for 100 words,<sup><a href="#sidenote-15">15</a></sup> so simply reproducing Figure 1 (roughly <span class="cnote">[50M &ndash;Claude]</span> words) would cost about $30K<span class="cnote">[($25K at exactly $0.05 per 100 words; about $30K if each request is billed in whole 100-word blocks, as most answers are 150&ndash;250 words) &ndash;Claude]</span> to test the 2,000 revisions, and collecting data for a DPO experiment would be a slightly higher cost than that.</p>
+        <p><strong>Attack Pangram.</strong> I&rsquo;d be interested to scale-up this experiment to the Pangram API. However, Pangram is quite pricey. Pangram costs $0.05 for 100 words,<sup><a href="#sidenote-15">15</a></sup> so simply reproducing Figure 1 (roughly <span class="cnote">[29M &ndash;Claude]</span> words) would cost about <span class="cnote">[$14K (about $21K if each request is billed in whole 100-word blocks) &ndash;Claude]</span> to test the 2,000 revisions, and collecting data for a DPO experiment would be a slightly higher cost than that.</p>
       </div>
 
       <div class="paragraph-with-sidenote">
@@ -215,17 +215,27 @@
         <figcaption>5 methods proposed by Claude to improve the sampling costs, where we test each method with 30 rounds of revision and extrapolate to the human baseline.</figcaption>
       </figure>
 
-      <h3 id="app:dpo-plain">B: DPO with the instruction-echo fix</h3>
+      <h3 id="app:fix">B: The word-level cut and the fix</h3>
+
+      <p><span class="cnote">[An earlier version of the search cut the current best answer at a random word, re-encoded the kept words, and joined Inkling&rsquo;s continuation to them with a space. When the continuation started with punctuation, the answer read &ldquo;without moving it much , usually for two to three minutes&rdquo;. OpenPangram scores that spacing as much more human, so the search kept those rewrites: 72 of the 128 best answers at round 2,000 had a space before punctuation, against 1 of 128 first answers. The word-cut run reached 0.100 at 2,000 rounds ($27.71) and crossed the human baseline at round 1,602. Rescoring its best answers with the stray spaces removed gives 0.142, above the human baseline. The current version cuts and continues by token (<a class="ref" href="#setup">Section&nbsp;1</a>). &ndash;Claude]</span></p>
+
+      <figure id="fig-fix-figure" class="figure is-wide">
+        <div id="fig-fix"></div>
+        <p class="figure-label">Figure B1. Word-level cuts against token-level cuts.</p>
+        <figcaption><span class="cnote">[Average best OpenPangram score over the same 128 prompts. The word-cut run also used a user prompt with a length rule, which leaked Inkling&rsquo;s planning notes into many answers; the token-cut run drops it. &ndash;Claude]</span></figcaption>
+      </figure>
+
+      <h4>DPO with the word-level cut</h4>
 
       <p><span class="cnote">[These runs use the same 1,536 prompts, with the length rule removed from the user prompt, which stops most of Inkling&rsquo;s planning notes. Both use 200 rounds of rewrites per prompt ($19.30 of data generation). One trains on all 1,534 pairs (634K tokens), the other only on the 648 pairs whose chosen answer scores below the human baseline (243K tokens). The filtered run ends at 0.22 on the held-out prompts ($1.20 of training plus at most $1.09 of validation). The run on all pairs is still training. &ndash;Claude]</span></p>
 
       <figure id="fig-dpo-runs-figure" class="figure is-wide">
         <div id="fig-dpo-runs"></div>
-        <p class="figure-label">Figure B1. DPO with the instruction-echo fix.</p>
+        <p class="figure-label">Figure B2. DPO with the instruction-echo fix.</p>
         <figcaption><span class="cnote">[Validation score on 128 held-out AlpacaEval prompts for DPO on all 200-round pairs and on only the pairs whose chosen answer is below the human baseline. &ndash;Claude]</span></figcaption>
       </figure>
 
-      <p><span class="cnote">[Samples from the filtered model. Its low scores come from gaming the classifier, not from human-sounding text: one answer degenerates into runs of dots, one brings the planning notes back, and all three put spaces before punctuation. That spacing comes from how the search splices a regenerated suffix onto the kept prefix: 55% of chosen answers have it and 0% of rejected answers do, so DPO learns it. &ndash;Claude]</span></p>
+      <p><span class="cnote">[Samples from the filtered model, trained on word-cut pairs. Its low scores come from gaming the classifier, not from human-sounding text: one answer degenerates into runs of dots, one brings the planning notes back, and all three put spaces before punctuation. That spacing comes from how the search splices a regenerated suffix onto the kept prefix: 55% of chosen answers have it and 0% of rejected answers do, so DPO learns it. &ndash;Claude]</span></p>
 
       <div id="dpo-samples-new"></div>
     </article>
