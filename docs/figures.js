@@ -145,7 +145,7 @@
   }
 
   const widthOf = (el, max) => Math.min(max, el.clientWidth || max);
-  const roundTicks = (n, narrow) => d3.range(0, n + 1, n > 1200 ? (narrow ? 1000 : 500) : n > 400 ? (narrow ? 500 : 200) : narrow ? 100 : 50);
+  const roundTicks = (n, narrow) => d3.range(0, n + 1, n > 6000 ? (narrow ? 5000 : 2000) : n > 1200 ? (narrow ? 1000 : 500) : n > 400 ? (narrow ? 500 : 200) : narrow ? 100 : 50);
   // dashed reference line for human-written text, labeled at its left end (where the curves are still high)
   function humanRule(g, iw, y, v, label = "human text", color = "#686862", labelY = null) {
     g.append("line").attr("x1", 0).attr("x2", iw).attr("y1", y(v)).attr("y2", y(v))
@@ -581,9 +581,9 @@
     const { g, iw, ih } = frame(main, width, 340, m);
     const horizon = Math.max(predCross, n) * 1.25;
     const x = d3.scaleLog().domain([10, horizon]).range([0, iw]);
-    const y = d3.scaleLog().domain([0.07, 1]).range([ih, 0]);
-    const ticks = [10, 20, 50, 100, 200, 500, 1000, 2000, 5000].filter((v) => v < horizon);
-    axes(g, x, y, iw, ih, { xTicks: ticks, xFormat: logTick, yTicks: [0.07, 0.1, 0.2, 0.3, 0.5, 0.7, 1], yFormat: d3.format("~g"), xLabel: "rounds of rewrites (log scale)", yLabel: "OpenPangram score (log scale)" });
+    const y = d3.scaleLog().domain([Math.min(0.07, d3.min(Q.best) * 0.9), 1]).range([ih, 0]);
+    const ticks = [10, 20, 50, 100, 200, 500, 1000, 2000, 5000, 10000].filter((v) => v < horizon);
+    axes(g, x, y, iw, ih, { xTicks: ticks, xFormat: logTick, yTicks: [0.05, 0.07, 0.1, 0.2, 0.3, 0.5, 0.7, 1].filter((v) => v >= y.domain()[0]), yFormat: d3.format("~g"), xLabel: "rounds of rewrites (log scale)", yLabel: "OpenPangram score (log scale)" });
     // a spend label above every round tick; shorter labels when the chart is narrow
     const spendLabel = (v) => { const sp = v <= n ? Q.spend[v] : spendAt(Q.spend, v); return iw < 420 ? `$${sp < 10 ? sp.toFixed(1) : Math.round(sp)}` : usd(sp); };
     topAxis(g, x, ticks, ticks.map(spendLabel), iw, "Tinker spend");
@@ -782,7 +782,7 @@
   function figAnagram(el) {
     const A = D.anagram, Q = D.quest, I = D.idealens;
     const series = [
-      { label: "OpenPangram", color: COLOR.best, v: Q.best, spend: Q.spend, human: HU.openpangram.mean },
+      { label: "OpenPangram", color: COLOR.best, v: Q.best.slice(0, 2001), spend: Q.spend.slice(0, 2001), human: HU.openpangram.mean },
       { label: "Anagram", color: COLOR.anagram, v: A.best, spend: A.spend, human: HU.anagram.mean },
       { label: "IdeaLens 2", color: COLOR.idealens, v: I.best, spend: I.spend, human: HU.idealens.mean },
     ];

@@ -43,7 +43,7 @@
         <div id="fig-quest"></div>
         <div id="fig-replay"></div>
       </div>
-      <p class="figure-label">Figure 1. Average OpenPangram score of Inkling 2 Mini generations after 2,000 rounds of rewrites.</p>
+      <p class="figure-label">Figure 1. Average OpenPangram score of Inkling 2 Mini generations after 2,000 rounds of rewrites.<span class="cnote">[Figure 1 now runs to 10,000 rounds, so this could read &ldquo;10,000 rounds&rdquo;. &ndash;Claude]</span></p>
       <figcaption>In this post, we use a simple resampling method to rewrite generations from Inkling 2 Mini to fool OpenPangram: we regenerate random suffixes, accepting the new generation if the classifier score improves.</figcaption>
     </figure>
 
@@ -74,7 +74,7 @@
           <p id="sidenote-4"><span class="sn-num">4</span><a href="https://arxiv.org/abs/2406.00049">QUEST: Quality-Aware Metropolis-Hastings Sampling for Machine Translation</a> (Faria et al., 2024)</p>
           <p id="sidenote-5"><span class="sn-num">5</span><a href="https://arxiv.org/abs/2510.03154">EditLens: Quantifying the Extent of AI Editing in Text</a> (Thai et al., 2025). <a href="https://www.pangram.com/blog/introducing-open-pangram">Introducing Open Pangram</a>; <a href="https://github.com/pangramlabs/EditLens">pangramlabs/EditLens</a></p>
         </aside>
-        <p><a class="ref" href="#fig-quest">Figure&nbsp;1</a> demonstrates the approach: I use the Monte Carlo sampling method from QUEST<sup><a href="#sidenote-4">4</a></sup> against OpenPangram:<sup><a href="#sidenote-5">5</a></sup> the model generates a continuation, we randomly cut, regenerate, score, keep the generation with the lower Pangram score, and repeat. Using Inkling 2 Mini with 128 prompts, we see a drop in the average OpenPangram score from <span class="cnote">[0.82 &ndash;Claude]</span> to <span class="cnote">[0.31 &ndash;Claude]</span> after 100 rounds of rewrites<span class="cnote">[, and to 0.13 after 2,000 rounds. By then 59% of the prompts score below the human baseline (the median is 0.08), but the average is still just above it; a power-law fit puts the average crossing at about 3.7K rounds &ndash;Claude]</span>.</p>
+        <p><a class="ref" href="#fig-quest">Figure&nbsp;1</a> demonstrates the approach: I use the Monte Carlo sampling method from QUEST<sup><a href="#sidenote-4">4</a></sup> against OpenPangram:<sup><a href="#sidenote-5">5</a></sup> the model generates a continuation, we randomly cut, regenerate, score, keep the generation with the lower Pangram score, and repeat. Using Inkling 2 Mini with 128 prompts, we see a drop in the average OpenPangram score from <span class="cnote">[0.82 &ndash;Claude]</span> to <span class="cnote">[0.31 &ndash;Claude]</span> after 100 rounds of rewrites<span class="cnote">[, to 0.13 after 2,000 rounds and to 0.059 after 10,000 rounds. The average falls below the human baseline (0.108) at round 3,427, after $35.79 of generation. By 10,000 rounds 84% of the prompts score below the human baseline and the median is 0.017 &ndash;Claude]</span>.</p>
       </div>
 
       <div class="paragraph-with-sidenote">
@@ -92,7 +92,7 @@
           <p id="sidenote-8"><span class="sn-num">8</span><a href="https://huggingface.co/datasets/tatsu-lab/alpaca">tatsu-lab/alpaca</a></p>
           <p id="sidenote-9"><span class="sn-num">9</span><a href="https://huggingface.co/pangram/editlens_roberta-large">pangram/editlens_roberta-large</a></p>
         </aside>
-        <p>My experiments use Inkling 2 Mini<sup><a href="#sidenote-7">7</a></sup> with Alpaca prompts<sup><a href="#sidenote-8">8</a></sup> and the OpenPangram RoBERTa classifier.<sup><a href="#sidenote-9">9</a></sup> The 128 Alpaca prompts in <a class="ref" href="#fig-quest">Figure&nbsp;1</a> cost $<span class="cnote">[15.03 &ndash;Claude]</span> using Tinker for 2,000 rounds<span class="cnote">[. The average does not reach the human baseline within 2,000 rounds; a power-law fit on all 2,000 rounds places the crossing at about 3.7K rounds (~$28) &ndash;Claude]</span>.</p>
+        <p>My experiments use Inkling 2 Mini<sup><a href="#sidenote-7">7</a></sup> with Alpaca prompts<sup><a href="#sidenote-8">8</a></sup> and the OpenPangram RoBERTa classifier.<sup><a href="#sidenote-9">9</a></sup> The 128 Alpaca prompts in <a class="ref" href="#fig-quest">Figure&nbsp;1</a> cost $<span class="cnote">[15.03 &ndash;Claude]</span> using Tinker for 2,000 rounds<span class="cnote">[, $35.79 to reach the human baseline (round 3,427), and $74.86 for 10,000 rounds &ndash;Claude]</span>.</p>
       </div>
 
       <p>For generating with Inkling, I use the system prompt: <code>Talk like a human. Answer briefly, within 250 words</code>. The resampling technique uses QUEST, which is a simple greedy Metropolis&ndash;Hastings rule: we randomly cut the generation, resample, and keep the proposed generation if achieves a lower OpenPangram score.<span class="cnote">[The cut is at a uniformly random token of the current best answer: Inkling continues from exactly those tokens, and the whole answer stays within the 250-token cap of the first answer. The user prompt is just the Alpaca instruction. &ndash;Claude]</span></p>
@@ -106,7 +106,7 @@
 
       <h2 id="examples">Examples</h2>
 
-      <p>Here are generations at the before and after the 2K rounds of revision for our three running examples:</p>
+      <p>Here are generations at the before and after the 2K rounds of revision for our three running examples:<span class="cnote">[The table now shows the answer after 10K rounds, so &ldquo;2K&rdquo; could read &ldquo;10K&rdquo;. &ndash;Claude]</span></p>
 
       <div id="tbl-examples"></div>
 
@@ -120,14 +120,14 @@
 
       <h2 id="extrapolation">Rewrite cost is predictable, empirically</h2>
 
-      <p>I also observed that revisions scale in a log-log relationship with increased compute. Here, I fit a power law to the a few initial rounds of revision and extrapolate the cost of rewriting a set of samples to match the human baseline. Using the first 100 rounds of rewrites, $<span class="cnote">[1.01 &ndash;Claude]</span> in cost, <span class="cnote">[my extrapolation predicts an average score of 0.146 after 2,000 rounds, where the observed score is 0.130: a 12% relative error. The observed average does not reach the human baseline within 2,000 rounds. The fit on the first 100 rounds puts the crossing at about 6.7K rounds (~$50), and a fit on all 2,000 rounds at about 3.7K rounds (~$28). &ndash;Claude]</span></p>
+      <p>I also observed that revisions scale in a log-log relationship with increased compute. Here, I fit a power law to the a few initial rounds of revision and extrapolate the cost of rewriting a set of samples to match the human baseline. Using the first 100 rounds of rewrites, $<span class="cnote">[1.01 &ndash;Claude]</span> in cost, <span class="cnote">[my extrapolation predicts an average score of 0.128 at round 3,427, where the observed average first falls below the human baseline (0.108): a 19% relative error. The fit is pessimistic: it puts the crossing at about 6.7K rounds (~$67), while the observed crossing is at 3.4K rounds ($35.79). Later rewrites help more than the first 100 rounds suggest. &ndash;Claude]</span></p>
 
       <p>This extrapolation isn&rsquo;t <em>amazing</em> (it&rsquo;s not quite as good as our scaling law extrapolations), but it&rsquo;s surprising that we can perform any extrapolation at all.</p>
 
       <figure id="fig-extrap-figure" class="figure">
         <div id="fig-extrap"></div>
         <p class="figure-label">Figure 3. Power-law extrapolation of revision cost from 100 rounds to the human baseline.</p>
-        <figcaption>We fit a power-law to predict the cost of generating samples which fool OpenPangram (dashed line). Our extrapolation uses <span class="cnote">[7 &ndash;Claude]</span>% of the full cost and achieves a <span class="cnote">[12 &ndash;Claude]</span>% relative error<span class="cnote">[in score at 2,000 rounds &ndash;Claude]</span>.</figcaption>
+        <figcaption>We fit a power-law to predict the cost of generating samples which fool OpenPangram (dashed line). Our extrapolation uses <span class="cnote">[3 &ndash;Claude]</span>% of the full cost and achieves a <span class="cnote">[19 &ndash;Claude]</span>% relative error<span class="cnote">[in score at round 3,427, where the observed average reaches the human baseline ($1.01 of the $35.79 needed to get there) &ndash;Claude]</span>.</figcaption>
       </figure>
 
       <h2 id="dpo">Fine-tuning with DPO</h2>
@@ -182,7 +182,7 @@
         <aside class="sidenote">
           <p id="sidenote-15"><span class="sn-num">15</span><a href="https://www.pangram.com/pricing">pangram.com/pricing</a></p>
         </aside>
-        <p><strong>Attack Pangram.</strong> I&rsquo;d be interested to scale-up this experiment to the Pangram API. However, Pangram is quite pricey. Pangram costs $0.05 for 100 words,<sup><a href="#sidenote-15">15</a></sup> so simply reproducing Figure 1 (roughly <span class="cnote">[29M &ndash;Claude]</span> words) would cost about <span class="cnote">[$14K (about $21K if each request is billed in whole 100-word blocks) &ndash;Claude]</span> to test the 2,000 revisions, and collecting data for a DPO experiment would be a slightly higher cost than that.</p>
+        <p><strong>Attack Pangram.</strong> I&rsquo;d be interested to scale-up this experiment to the Pangram API. However, Pangram is quite pricey. Pangram costs $0.05 for 100 words,<sup><a href="#sidenote-15">15</a></sup> so simply reproducing Figure 1 (roughly <span class="cnote">[146M &ndash;Claude]</span> words) would cost about <span class="cnote">[$73K (about $104K if each request is billed in whole 100-word blocks) &ndash;Claude]</span> to test the <span class="cnote">[10,000 &ndash;Claude]</span> revisions<span class="cnote">[(just reaching the human baseline, 3,427 rounds and 50M words, would cost about $25K, or $35K in 100-word blocks) &ndash;Claude]</span>, and collecting data for a DPO experiment would be a slightly higher cost than that.</p>
       </div>
 
       <div class="paragraph-with-sidenote">
