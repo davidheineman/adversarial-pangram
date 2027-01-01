@@ -794,6 +794,8 @@ def main():
     lead = renderer.resolve_refs(renderer.lead_figure)
 
     def plain(text):
+        # a Claude note in the title shows as its text in the tab
+        text = re.sub(r'<span class="cnote">\[(.*?) &ndash;Claude\]</span>', r"\1", text)
         return re.sub(r"<[^>]+>", "", text)
 
     page = args.template.read_text()
