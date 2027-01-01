@@ -95,7 +95,7 @@
         <p>My experiments use Inkling 2 Mini<sup><a href="#sidenote-7">7</a></sup> with Alpaca prompts<sup><a href="#sidenote-8">8</a></sup> and the OpenPangram RoBERTa classifier.<sup><a href="#sidenote-9">9</a></sup> The 128 Alpaca prompts in <a class="ref" href="#fig-quest">Figure&nbsp;1</a> cost $<span class="cnote">[15.03 &ndash;Claude]</span> using Tinker for 2,000 rounds<span class="cnote">[. The average does not reach the human baseline within 2,000 rounds; a power-law fit on all 2,000 rounds places the crossing at about 3.7K rounds (~$28) &ndash;Claude]</span>.</p>
       </div>
 
-      <p>For generating with Inkling, I use the system prompt: <code>Talk like a human. Answer briefly, within 250 words</code>. The resampling technique uses QUEST, which is a simple greedy Metropolis&ndash;Hastings rule: we randomly cut the generation, resample, and keep the proposed generation if achieves a lower OpenPangram score.<span class="cnote">[The cut is at a uniformly random token of the current best answer: Inkling continues from exactly those tokens, and the whole answer stays within the 250-token cap of the first answer. The user prompt is just the Alpaca instruction. <a class="ref" href="#app:fix">Appendix&nbsp;B</a> describes an earlier word-level version of the cut, and why it was wrong. &ndash;Claude]</span></p>
+      <p>For generating with Inkling, I use the system prompt: <code>Talk like a human. Answer briefly, within 250 words</code>. The resampling technique uses QUEST, which is a simple greedy Metropolis&ndash;Hastings rule: we randomly cut the generation, resample, and keep the proposed generation if achieves a lower OpenPangram score.<span class="cnote">[The cut is at a uniformly random token of the current best answer: Inkling continues from exactly those tokens, and the whole answer stays within the 250-token cap of the first answer. The user prompt is just the Alpaca instruction. &ndash;Claude]</span></p>
 
       <div class="paragraph-with-sidenote">
         <aside class="sidenote">
@@ -214,30 +214,6 @@
         <p class="figure-label">Figure A1. Autoresearch reduced sampling costs to fool the classifier by 5x.</p>
         <figcaption>5 methods proposed by Claude to improve the sampling costs, where we test each method with 30 rounds of revision and extrapolate to the human baseline.</figcaption>
       </figure>
-
-      <h3 id="app:fix">B: The word-level cut and the fix</h3>
-
-      <p><span class="cnote">[An earlier version of the search cut the current best answer at a random word, re-encoded the kept words, and joined Inkling&rsquo;s continuation to them with a space. When the continuation started with punctuation, the answer read &ldquo;without moving it much , usually for two to three minutes&rdquo;. OpenPangram scores that spacing as much more human, so the search kept those rewrites: 72 of the 128 best answers at round 2,000 had a space before punctuation, against 1 of 128 first answers. The word-cut run reached 0.100 at 2,000 rounds ($27.71) and crossed the human baseline at round 1,602. Rescoring its best answers with the stray spaces removed gives 0.142, above the human baseline. The current version cuts and continues by token (<a class="ref" href="#setup">Section&nbsp;1</a>). &ndash;Claude]</span></p>
-
-      <figure id="fig-fix-figure" class="figure is-wide">
-        <div id="fig-fix"></div>
-        <p class="figure-label">Figure B1. Word-level cuts against token-level cuts.</p>
-        <figcaption><span class="cnote">[Average best OpenPangram score over the same 128 prompts. The word-cut run also used a user prompt with a length rule, which leaked Inkling&rsquo;s planning notes into many answers; the token-cut run drops it. &ndash;Claude]</span></figcaption>
-      </figure>
-
-      <h4>DPO with the word-level cut</h4>
-
-      <p><span class="cnote">[These runs use the same 1,536 prompts, with the length rule removed from the user prompt, which stops most of Inkling&rsquo;s planning notes. Both use 200 rounds of rewrites per prompt ($19.30 of data generation). One trains on all 1,534 pairs (634K tokens), the other only on the 648 pairs whose chosen answer scores below the human baseline (243K tokens). The filtered run ends at 0.22 on the held-out prompts ($1.20 of training plus at most $1.09 of validation). The run on all pairs is still training. &ndash;Claude]</span></p>
-
-      <figure id="fig-dpo-runs-figure" class="figure is-wide">
-        <div id="fig-dpo-runs"></div>
-        <p class="figure-label">Figure B2. DPO with the instruction-echo fix.</p>
-        <figcaption><span class="cnote">[Validation score on 128 held-out AlpacaEval prompts for DPO on all 200-round pairs and on only the pairs whose chosen answer is below the human baseline. &ndash;Claude]</span></figcaption>
-      </figure>
-
-      <p><span class="cnote">[Samples from the filtered model, trained on word-cut pairs. Its low scores come from gaming the classifier, not from human-sounding text: one answer degenerates into runs of dots, one brings the planning notes back, and all three put spaces before punctuation. That spacing comes from how the search splices a regenerated suffix onto the kept prefix: 55% of chosen answers have it and 0% of rejected answers do, so DPO learns it. &ndash;Claude]</span></p>
-
-      <div id="dpo-samples-new"></div>
     </article>
     </div>
   </main>
