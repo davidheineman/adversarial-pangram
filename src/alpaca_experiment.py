@@ -80,7 +80,8 @@ def select_prompts(count):
 
 
 def run_batch(directory, prompts, scans, seed, key, backend, extra_attempts, system_prompt="",
-              completion_tokens=None, workers=None, classifier="editlens", device="auto", prompt_style="length"):
+              completion_tokens=None, workers=None, classifier="editlens", device="auto", prompt_style="length",
+              cut="word"):
     if classifier == "idealens":
         import idealens
         detector, model_id, revision = idealens.IdeaLens, idealens.MODEL, idealens.REVISION
@@ -102,6 +103,8 @@ def run_batch(directory, prompts, scans, seed, key, backend, extra_attempts, sys
         if completion_tokens is not None:
             config["completion_tokens"] = completion_tokens
             config["generation_mode"] = "native-continuation-capped"
+        if cut == "token":
+            config["cut"] = "token"
         entries = read_log(path)
         if entries:
             validate_resume(path, entries[0], config)
@@ -185,6 +188,8 @@ def run_batch(directory, prompts, scans, seed, key, backend, extra_attempts, sys
             if abort.is_set():
                 raise RuntimeError("Batch stopped")
             try:
+                if config.get("cut") == "token":
+                    return router.generate_tokens(prefix, prompt=config["prompt"], length=FAST_LENGTH)
                 return router.generate(prefix, prompt=config["prompt"], length=FAST_LENGTH)
             except RequestError as exc:
                 if is_tinker and exc.status == 402:
@@ -194,7 +199,7 @@ def run_batch(directory, prompts, scans, seed, key, backend, extra_attempts, sys
                     ) from exc
                 if exc.status in (None, 429, 500, 502, 503, 504):
                     print(f"{path.stem}: {exc}; skipping attempt", flush=True)
-                    return ""
+                    return ("", None) if config.get("cut") == "token" else ""
                 raise
 
         def classify(text):
@@ -259,6 +264,8 @@ def main():
     parser.add_argument("--extra-attempts", type=int, help="additional generation attempts per prompt")
     parser.add_argument("--workers", type=int, help="maximum number of concurrent generation requests")
     parser.add_argument("--classifier", choices=("editlens", "anagram", "idealens"), default="editlens")
+    parser.add_argument("--cut", choices=("word", "token"), default="word",
+                        help="cut the current best at a random word (re-encoded, joined with a space) or token")
     parser.add_argument("--prompt-style", choices=("length", "plain"), default="length",
                         help="plain drops the length and format rules from the user prompt")
     parser.add_argument("--device", default="auto", help="classifier device (auto, cpu, mps, cuda)")
@@ -280,6 +287,8 @@ def main():
     if args.completion_tokens is not None:
         if backend is not TinkerPrefill or args.completion_tokens < 1:
             parser.error("--completion-tokens requires tinker-prefill and a positive token count")
+    if args.cut == "token" and args.completion_tokens is None:
+        parser.error("--cut token requires --completion-tokens (the tinker-prefill token path)")
     is_tinker = issubclass(backend, Tinker)
     key_name = "TINKER_API_KEY" if is_tinker else "OPENROUTER_API_KEY"
     extra_attempts = args.extra_attempts if args.extra_attempts is not None else 35
@@ -312,7 +321,7 @@ def main():
             run_batch(output, prompts, scans, args.seed, key, backend, extra_attempts,
                       system_prompt=args.system_prompt, completion_tokens=args.completion_tokens,
                       workers=args.workers, classifier=args.classifier, device=args.device,
-                      prompt_style=args.prompt_style)
+                      prompt_style=args.prompt_style, cut=args.cut)
     except (OSError, ValueError, RuntimeError) as exc:
         parser.exit(1, f"{exc}\n")
 

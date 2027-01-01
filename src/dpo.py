@@ -116,7 +116,7 @@ def load_pairs(source, rounds=200):
             skipped["duplicate_prompt"] += 1
             continue
         seen.add(key)
-        row_style = {key: config.get(key) for key in ("system_prompt", "length", "prompt_style")}
+        row_style = {key: config.get(key) for key in ("system_prompt", "length", "prompt_style", "cut")}
         if style is not None and style != row_style:
             raise ValueError(f"{path}: inconsistent generation prompt format")
         style = row_style

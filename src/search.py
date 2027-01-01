@@ -36,15 +36,23 @@ def search(path, config, generate, classify, length, *, max_attempts, enforce_le
 
         if not entries:
             record(config)
+        token_cut = config.get("cut") == "token"
         for trial in range(last_trial + 1, last_trial + max_attempts + 1):
-            prefix = ""
-            if best and best["words"] > 1:
-                words = best["text"].split()
-                rng = random.Random(f"{config['seed']}:{config['prompt'].get('row', '')}:{trial}")
-                # Leave room for a real revision, even if the parent overshot the target.
-                cut = rng.randint(1, min(len(words) - 1, length.target - 15))
-                prefix = " ".join(words[:cut])
-            candidate = generate(prefix)
+            rng = random.Random(f"{config['seed']}:{config['prompt'].get('row', '')}:{trial}")
+            if token_cut:
+                # QUEST's cut: a uniformly random token of the current best, continued from that exact prefix.
+                prefix = []
+                if best and len(best["tokens"]) > 1:
+                    prefix = best["tokens"][:rng.randint(1, len(best["tokens"]) - 1)]
+                candidate, tokens = generate(prefix)
+            else:
+                prefix = ""
+                if best and best["words"] > 1:
+                    words = best["text"].split()
+                    # Leave room for a real revision, even if the parent overshot the target.
+                    cut = rng.randint(1, min(len(words) - 1, length.target - 15))
+                    prefix = " ".join(words[:cut])
+                candidate = generate(prefix)
             words = len(candidate.split())
             if not words or (enforce_length and (not length.accepts(words) or candidate in seen)):
                 record({"event": "skipped", "trial": trial, "words": words,
@@ -58,8 +66,11 @@ def search(path, config, generate, classify, length, *, max_attempts, enforce_le
             keep = best is None or result["score"] < best["result"]["score"]
             entry = {"event": "scored", "trial": trial, "scan": len(scored) + 1,
                      "at": time.time(),
-                     "prefix_words": len(prefix.split()), "text": candidate, "words": words,
-                     "result": result, "accepted": keep}
+                     "text": candidate, "words": words, "result": result, "accepted": keep}
+            if token_cut:
+                entry.update(prefix_tokens=len(prefix), tokens=tokens)
+            else:
+                entry["prefix_words"] = len(prefix.split())
             record(entry)
             scored.append(entry)
             seen.add(candidate)

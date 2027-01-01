@@ -171,3 +171,21 @@ class TinkerPrefill(Tinker):
         if self.thinking in tokens:
             return choice["finish_reason"], None
         return choice["finish_reason"], self.tokenizer.decode(tokens, skip_special_tokens=True)
+
+    def generate_tokens(self, prefix_tokens, *, prompt, length):
+        # Cut and continue in Inkling's own tokens: the kept prefix is prefilled as-is and the answer is
+        # decoded in one piece, so no text is re-encoded, re-spaced or joined at the seam.
+        messages = self.messages(paragraph_prompt(prompt, length, self.prompt_style))
+        ids = inkling_prefilled_prompt(self.tokenizer, messages, self.prefill, self.end)
+        payload = {
+            # the whole answer, prefix included, stays within the first answer's token cap
+            "model": self.model, "prompt": ids + prefix_tokens, "temperature": 1.0,
+            "max_tokens": max(1, self.completion_tokens - len(prefix_tokens)), "stop_token_ids": [self.end],
+            "return_token_ids": True,
+        }
+        choice = self.transport(self.url, self.headers, payload, timeout=60)["choices"][0]
+        new = [t for t in choice["token_ids"] if t != self.end]
+        if choice["finish_reason"] not in self.accepted_finishes or self.thinking in new or not new:
+            return "", None
+        tokens = prefix_tokens + new
+        return self.tokenizer.decode(tokens, skip_special_tokens=True).strip(), tokens

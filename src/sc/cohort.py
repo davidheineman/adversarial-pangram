@@ -130,8 +130,8 @@ def prepare_plain(results):
     print(f"Prepared {len(rows)} prompts across {len(shards)} shards in {cohort}", flush=True)
 
 
-def summarize_plain(results, rounds, max_score, name):
-    cohort = results / PLAIN
+def summarize_plain(results, rounds, max_score, name, cohort_name=PLAIN):
+    cohort = results / cohort_name
     combined = []
     for shard in sorted(cohort.glob("shard-*")):
         pairs, style, skipped = load_pairs(shard, rounds)
@@ -154,8 +154,9 @@ if __name__ == "__main__":
     parser.add_argument("--rounds", type=int, default=200)
     parser.add_argument("--max-score", type=float, help="keep pairs whose chosen answer scores below this")
     parser.add_argument("--name", default="plain-200")
+    parser.add_argument("--cohort", default=PLAIN, help="cohort directory under results (e.g. tinker-alpaca-1m-token)")
     args = parser.parse_args()
     if args.command == "summarize-plain":
-        summarize_plain(args.results, args.rounds, args.max_score, args.name)
+        summarize_plain(args.results, args.rounds, args.max_score, args.name, args.cohort)
     else:
         {"prepare": prepare, "summarize": summarize, "prepare-plain": prepare_plain}[args.command](args.results)
