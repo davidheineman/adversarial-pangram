@@ -84,7 +84,8 @@
 
   // Handwritten note (centered) with a gently curved arrow from the nearest edge of the text to `to`.
   // `bend` sets how far the arrow bows, as a fraction of its length (sign picks the side).
-  function handNote(g, text, at, to, anchor = "middle", bend = 0.15) {
+  // `gap` stops the arrow that many pixels short of `to` (e.g. to point at a dot without covering it).
+  function handNote(g, text, at, to, anchor = "middle", bend = 0.15, gap = 0) {
     const n = g.append("g").attr("class", "chart-focus");
     const t = n.append("text").attr("class", "hand-note").attr("x", at[0]).attr("y", at[1]).attr("text-anchor", anchor);
     text.split("\n").forEach((l, i) => t.append("tspan").attr("x", at[0]).attr("dy", i ? "1.15em" : 0).text(l));
@@ -97,6 +98,10 @@
     else s = [b.x - 5, cy];
     const dx = to[0] - s[0], dy = to[1] - s[1];
     const c = [(s[0] + to[0]) / 2 - dy * bend, (s[1] + to[1]) / 2 + dx * bend];
+    if (gap) {
+      const len = Math.hypot(to[0] - c[0], to[1] - c[1]);
+      to = [to[0] - (to[0] - c[0]) / len * gap, to[1] - (to[1] - c[1]) / len * gap];
+    }
     n.append("path").attr("class", "hand-pointer").attr("d", `M${s[0]},${s[1]} Q${c[0]},${c[1]} ${to[0]},${to[1]}`);
     const a = Math.atan2(to[1] - c[1], to[0] - c[0]);
     const head = (da) => [to[0] - 7 * Math.cos(a + da), to[1] - 7 * Math.sin(a + da)];
@@ -611,7 +616,7 @@
     g.append("circle").attr("cx", x(at)).attr("cy", y(pred)).attr("r", 3.5).attr("fill", COLOR.fit100);
     const e = d3.format("+.1%")((pred - obs) / obs);
     handNote(g, `extrapolation predicted ${f3(pred)} score\nafter ${d3.format(".2~s")(at).replace("k", "K")} rewrites, ${f3(obs)} actual\n(${e} error)`,
-      narrow ? [x(300), logY ? y(0.66) : ih * 0.12] : [x(520), logY ? y(0.66) : ih * 0.12], [x(at) - 5, y(pred) - 8], "middle", -0.15);
+      [narrow ? x(1000) : x(1100), y(logY ? 0.5 : 0.44)], [x(at), y(pred)], "middle", 0.12, 7);
     hover(g, iw, ih, x, (i) => [{ v: Q.best[i], c: COLOR.best }, { v: F.at(i), c: COLOR.fit100 }], y,
       (i) => `<div class="tip-head">Round ${i}</div>${row("observed", f3(Q.best[i]), COLOR.best)}${row("fit", f3(F.at(i)), COLOR.fit100)}${row("spend", usd(Q.spend[i]))}`, [10, n]);
   }
