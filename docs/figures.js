@@ -667,7 +667,11 @@
 
   /* ---------- Figure 4: DPO ---------- */
   const DPO_COLORS = ["#E9A23B", "#3295B2", "#C94F60", "#64A68A", "#9873B9"];
-  function figDpo(el) { dpoPanels(el, [{ label: "Inkling 2 Mini", color: COLOR.best, data: D.dpo.hero }]); }
+  function figDpo(el) {
+    // hero run, plus any extra Figure 4 runs (D.dpo.more: [{label, ...curves}])
+    const more = (D.dpo.more || []).map((r, i) => ({ label: r.label, color: DPO_COLORS[(i + 1) % DPO_COLORS.length], data: r }));
+    dpoPanels(el, [{ label: D.dpo.hero.label || "Inkling 2 Mini", color: COLOR.best, data: D.dpo.hero }, ...more]);
+  }
   /* ---------- Appendix B: word cut (spacing bug) vs token cut ---------- */
   function figFix(el) {
     const W0 = D.quest_wordcut, Q = D.quest;

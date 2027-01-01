@@ -37,6 +37,8 @@ def curves(run):
 ap = argparse.ArgumentParser()
 ap.add_argument("--hero")
 ap.add_argument("--extra", nargs="*", default=[])
+ap.add_argument("--hero-label")
+ap.add_argument("--more", nargs="*", help="extra Figure 4 runs: run:label")
 ap.add_argument("--samples", help="run whose samples.json (from src/sample_dpo.py) replaces the DPO examples")
 ap.add_argument("--samples-key", default="dpo_samples", help="dpo_samples (Figure 4 examples) or dpo_samples_new (appendix)")
 args = ap.parse_args()
@@ -44,6 +46,14 @@ site = json.loads(OUT.read_text().split("=", 1)[1].rstrip().rstrip(";"))
 if args.hero:
     site["dpo"]["hero"] = curves(args.hero)
     print("hero", args.hero, site["dpo"]["hero"]["val"][-1])
+if args.hero_label:
+    site["dpo"]["hero"]["label"] = args.hero_label
+if args.more is not None:
+    site["dpo"]["more"] = []
+    for item in args.more:
+        run, _, label = item.partition(":")
+        site["dpo"]["more"].append({"run": run, "label": label or run, **curves(run)})
+        print("more", run, site["dpo"]["more"][-1]["val"][-1])
 runs = {}
 for item in args.extra:
     key, run = item.split("=", 1)
