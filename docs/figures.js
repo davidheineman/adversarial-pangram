@@ -145,7 +145,7 @@
   }
 
   const widthOf = (el, max) => Math.min(max, el.clientWidth || max);
-  const roundTicks = (n, narrow) => d3.range(0, n + 1, n > 6000 ? (narrow ? 5000 : 2000) : n > 1200 ? (narrow ? 1000 : 500) : n > 400 ? (narrow ? 500 : 200) : narrow ? 100 : 50);
+  const roundTicks = (n, narrow) => d3.range(0, n + 1, n > 6000 ? (narrow ? 5000 : 2000) : n > 3000 ? (narrow ? 2500 : 1000) : n > 1200 ? (narrow ? 1000 : 500) : n > 400 ? (narrow ? 500 : 200) : narrow ? 100 : 50);
   // dashed reference line for human-written text, labeled at its left end (where the curves are still high)
   function humanRule(g, iw, y, v, label = "human text", color = "#686862", labelY = null) {
     g.append("line").attr("x1", 0).attr("x2", iw).attr("y1", y(v)).attr("y2", y(v))
@@ -352,7 +352,7 @@
   /* ---------- Figure 1 (left): mean best score over 200 rounds ---------- */
   function figQuest(el) {
     const Q = D.quest;
-    const n = Q.best.length - 1;
+    const n = Math.min(5000, Q.best.length - 1); // Figure 1 shows the first 5K rounds
     const W = widthOf(el, 560);
     const narrow = W < 420;
     const m = { top: 40, right: 22, bottom: 46, left: 48 };
@@ -363,7 +363,7 @@
     axes(g, x, y, iw, ih, { yTicks: d3.range(0, 1.01, 0.2), yFormat: d3.format(".1f"), xTicks: roundTicks(n, narrow), xLabel: "rounds of rewrites", yLabel: "score", title: "OpenPangram score of Inkling 2 Mini generation", titleY: -16 });
 
     humanRule(g, iw, y, HU.openpangram.mean);
-    g.append("path").attr("d", d3.line().x((_, i) => x(i)).y((v) => y(v))(Q.best)).attr("fill", "none").attr("stroke", COLOR.best).attr("stroke-width", 2.4);
+    g.append("path").attr("d", d3.line().x((_, i) => x(i)).y((v) => y(v))(Q.best.slice(0, n + 1))).attr("fill", "none").attr("stroke", COLOR.best).attr("stroke-width", 2.4);
     g.append("circle").attr("cx", x(100)).attr("cy", y(Q.best[100])).attr("r", 3.2).attr("fill", COLOR.best);
     handNote(g, `after 100 rewrites,\nOpenPangram scores ${f2(Q.best[100])}`,
       n > 300 ? [x(100) + 95, y(Q.best[100] + 0.2)] : [x(100), y(Q.best[100] + 0.2)], [x(100) + 2, y(Q.best[100]) - 7], "middle", n > 300 ? 0.2 : 0);
@@ -586,13 +586,13 @@
     legendEl.appendChild(tog);
     const m = { top: 56, right: 16, bottom: 46, left: 50 };
     const { g, iw, ih } = frame(main, width, 340, m);
-    const horizon = Math.max(predCross, n) * 1.25;
+    const horizon = Math.min(10000, Math.max(predCross, n) * 1.25);
     const x = d3.scaleLog().domain([10, horizon]).range([0, iw]);
     const yTop = Math.ceil(Q.best[10] * 10) / 10;
     const y = logY ? d3.scaleLog().domain([Math.min(0.07, d3.min(Q.best) * 0.9), 1]).range([ih, 0])
       : d3.scaleLinear().domain([0, yTop]).range([ih, 0]);
     const yTicks = logY ? [0.05, 0.07, 0.1, 0.2, 0.3, 0.5, 0.7, 1].filter((v) => v >= y.domain()[0]) : d3.range(0, yTop + 1e-9, 0.1);
-    const ticks = [10, 20, 50, 100, 200, 500, 1000, 2000, 5000, 10000].filter((v) => v < horizon);
+    const ticks = [10, 20, 50, 100, 200, 500, 1000, 2000, 5000, 10000].filter((v) => v <= horizon);
     axes(g, x, y, iw, ih, { xTicks: ticks, xFormat: logTick, yTicks, yFormat: d3.format("~g"), xLabel: "rounds of rewrites (log scale)", yLabel: logY ? "OpenPangram score (log scale)" : "OpenPangram score" });
     // a spend label above every round tick; shorter labels when the chart is narrow
     const spendLabel = (v) => { const sp = v <= n ? Q.spend[v] : spendAt(Q.spend, v); return iw < 420 ? `$${sp < 10 ? sp.toFixed(1) : Math.round(sp)}` : usd(sp); };
