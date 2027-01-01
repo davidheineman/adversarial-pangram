@@ -572,18 +572,28 @@
     const F = powerFit(Q.best, 100, 10);
     const predCross = F.reach(H);
     const obsCross = Q.best.findIndex((v) => v < H);
-    const { main, width } = withLegendRight(el, 880, [
-      { key: "obs", label: "Observed", color: COLOR.best },
-      { key: "f100", label: "Extrapolation\n(first 100 rewrites)", color: COLOR.fit100, dash: true },
+    const logY = el.__logY ?? (el.__logY = true);
+    const { main, width, legendEl } = withLegendRight(el, 880, [
+      { key: "obs", label: "observed", color: COLOR.best },
+      { key: "f100", label: "extrapolation\n(first 100 rewrites)", color: COLOR.fit100, dash: true },
       { key: "human", label: "human text", color: "#8a8a83", dash: true },
     ]);
+    // y-axis scale toggle: redraws the figure
+    const tog = document.createElement("label");
+    tog.className = "chart-toggle";
+    tog.innerHTML = `<input type="checkbox"${logY ? " checked" : ""}> log scale`;
+    tog.querySelector("input").addEventListener("change", (ev) => { el.__logY = ev.target.checked; el.innerHTML = ""; figExtrap(el); });
+    legendEl.appendChild(tog);
     const m = { top: 56, right: 16, bottom: 46, left: 50 };
     const { g, iw, ih } = frame(main, width, 340, m);
     const horizon = Math.max(predCross, n) * 1.25;
     const x = d3.scaleLog().domain([10, horizon]).range([0, iw]);
-    const y = d3.scaleLog().domain([Math.min(0.07, d3.min(Q.best) * 0.9), 1]).range([ih, 0]);
+    const yTop = Math.ceil(Q.best[10] * 10) / 10;
+    const y = logY ? d3.scaleLog().domain([Math.min(0.07, d3.min(Q.best) * 0.9), 1]).range([ih, 0])
+      : d3.scaleLinear().domain([0, yTop]).range([ih, 0]);
+    const yTicks = logY ? [0.05, 0.07, 0.1, 0.2, 0.3, 0.5, 0.7, 1].filter((v) => v >= y.domain()[0]) : d3.range(0, yTop + 1e-9, 0.1);
     const ticks = [10, 20, 50, 100, 200, 500, 1000, 2000, 5000, 10000].filter((v) => v < horizon);
-    axes(g, x, y, iw, ih, { xTicks: ticks, xFormat: logTick, yTicks: [0.05, 0.07, 0.1, 0.2, 0.3, 0.5, 0.7, 1].filter((v) => v >= y.domain()[0]), yFormat: d3.format("~g"), xLabel: "rounds of rewrites (log scale)", yLabel: "OpenPangram score (log scale)" });
+    axes(g, x, y, iw, ih, { xTicks: ticks, xFormat: logTick, yTicks, yFormat: d3.format("~g"), xLabel: "rounds of rewrites (log scale)", yLabel: logY ? "OpenPangram score (log scale)" : "OpenPangram score" });
     // a spend label above every round tick; shorter labels when the chart is narrow
     const spendLabel = (v) => { const sp = v <= n ? Q.spend[v] : spendAt(Q.spend, v); return iw < 420 ? `$${sp < 10 ? sp.toFixed(1) : Math.round(sp)}` : usd(sp); };
     topAxis(g, x, ticks, ticks.map(spendLabel), iw, "Tinker spend");
@@ -601,7 +611,7 @@
     g.append("circle").attr("cx", x(at)).attr("cy", y(pred)).attr("r", 3.5).attr("fill", COLOR.fit100);
     const e = d3.format("+.1%")((pred - obs) / obs);
     handNote(g, `extrapolation predicted ${f3(pred)} score\nafter ${d3.format(".2~s")(at).replace("k", "K")} rewrites, ${f3(obs)} actual\n(${e} error)`,
-      narrow ? [x(300), y(0.66)] : [x(520), y(0.66)], [x(at) - 5, y(pred) - 8], "middle", -0.15);
+      narrow ? [x(300), logY ? y(0.66) : ih * 0.12] : [x(520), logY ? y(0.66) : ih * 0.12], [x(at) - 5, y(pred) - 8], "middle", -0.15);
     hover(g, iw, ih, x, (i) => [{ v: Q.best[i], c: COLOR.best }, { v: F.at(i), c: COLOR.fit100 }], y,
       (i) => `<div class="tip-head">Round ${i}</div>${row("observed", f3(Q.best[i]), COLOR.best)}${row("fit", f3(F.at(i)), COLOR.fit100)}${row("spend", usd(Q.spend[i]))}`, [10, n]);
   }
