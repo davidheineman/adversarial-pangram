@@ -16,7 +16,7 @@ from statistics import mean
 OUT = Path(__file__).resolve().parents[1] / "docs" / "data"
 FIT_START = 5
 METHODS = {
-    "quest": "QUEST (saved run)",
+    "quest": "Baseline",
     "restart": "Full restart",
     "sentence": "Sentence cuts",
     "branch": "Four-parent branching",
