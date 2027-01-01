@@ -70,11 +70,11 @@ def projected_spend(spend, crossing, start=FIT_START):
     return spend[-1] + max(0, marginal) * (crossing - (len(spend) - 1))
 
 
-def run_curve(directory, cap=None):
+def run_curve(directory, cap=None, expected=128):
     """Mean best-so-far and mean proposal score per round over all prompts, and Tinker generation spend
     at the time the last prompt finished each round (as in src/results/live_report.py)."""
     runs = load_runs(directory)
-    assert len(runs) == 128, (directory, len(runs))
+    assert len(runs) == expected, (directory, len(runs))
     depth = min(len(scored) for _, scored in runs)
     if cap is not None:
         depth = min(depth, cap + 1)

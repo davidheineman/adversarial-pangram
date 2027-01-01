@@ -11,7 +11,8 @@ from build_site import OUT, run_curve
 key, directory = sys.argv[1], Path(sys.argv[2])
 path = OUT / "site-data.js"
 site = json.loads(path.read_text().split("=", 1)[1].rstrip().rstrip(";"))
-curve, runs = run_curve(directory)
+expected = int(sys.argv[3]) if len(sys.argv) > 3 else 128  # fewer if some prompts could not be scored
+curve, runs = run_curve(directory, expected=expected)
 if key == "idealens":
     curve["detector_tokens"] = sum(2 * (e["result"]["tokens"] + 2) for _, scored in runs for e in scored)
 site[key] = curve
