@@ -4,8 +4,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Fooling open-source Pangram with $190 in Tinker credits</title>
-  <meta name="description" content="A simple adversarial attack on AI text detection classifiers can be used to fine-tune Inkling 2 Mini to evade detection for less than $200 in API credits.">
+  <title>Fooling open-source Pangram with $361 in Tinker credits</title>
+  <meta name="description" content="A simple adversarial attack on AI text detection classifiers can be used to fine-tune Inkling 2 Mini to evade detection for less than $400 in API credits.">
   <script>
     document.documentElement.classList.add("is-loading");
     setTimeout(() => document.documentElement.classList.remove("is-loading"), 3000);
@@ -32,8 +32,8 @@
 
   <main class="post">
     <header class="hero">
-      <h1>Fooling open-source Pangram with <span class="cnote">[$190 &ndash;Claude]</span> in Tinker credits</h1>
-      <p class="subtitle">A simple adversarial attack on AI text detection classifiers can be used to fine-tune Inkling 2 Mini to evade detection for less than <span class="cnote">[$200 &ndash;Claude]</span> in API credits.</p>
+      <h1>Fooling open-source Pangram with <span class="cnote">[$361 &ndash;Claude]</span> in Tinker credits</h1>
+      <p class="subtitle">A simple adversarial attack on AI text detection classifiers can be used to fine-tune Inkling 2 Mini to evade detection for less than <span class="cnote">[$400 &ndash;Claude]</span> in API credits.</p>
       <div class="byline">David Heineman</div>
       <time datetime="2026-12-30">DECEMBER 30, 2026</time>
     </header>
@@ -118,7 +118,7 @@
         <figcaption>Each dot represents a different rewrite, and only the generations on the frontier (green dots) are kept.</figcaption>
       </figure>
 
-      <h2 id="extrapolation">Rewrite cost is predictable, empirically</h2>
+      <h2 id="extrapolation">Rewrite cost is predictable</h2>
 
       <p>I also observed that revisions scale in a log-log relationship with increased compute. Here, I fit a power law to the a few initial rounds of revision and extrapolate the cost of rewriting a set of samples to match the human baseline. Using the first 100 rounds of rewrites, $<span class="cnote">[1.01 &ndash;Claude]</span> in cost, <span class="cnote">[my extrapolation predicts an average score of 0.128 at round 3,427, where the observed average first falls below the human baseline (0.108): a 19% relative error. The fit is pessimistic: it puts the crossing at about 6.7K rounds (~$67), while the observed crossing is at 3.4K rounds ($35.79). Later rewrites help more than the first 100 rounds suggest. &ndash;Claude]</span></p>
 
@@ -137,24 +137,24 @@
           <p id="sidenote-11"><span class="sn-num">11</span><a href="https://huggingface.co/datasets/davidheineman/adversarial-pangram-dpo">davidheineman/adversarial-pangram-dpo</a></p>
           <p id="sidenote-12"><span class="sn-num">12</span><a href="https://huggingface.co/datasets/tatsu-lab/alpaca_eval">tatsu-lab/alpaca_eval</a></p>
         </aside>
-        <p>Finally, you can fine-tune Inkling to fool the classifier: I use this resampling procedure with Inkling 2 Mini to generate <span class="cnote">[0.67M &ndash;Claude]</span> tokens of DPO pairs .<sup><a href="#sidenote-11">11</a></sup> I then fine-tune Inkling 2 Mini on the DPO pairs, achieving a <span class="cnote">[0.105 &ndash;Claude]</span> average score on held-out AlpacaEval prompts.<sup><a href="#sidenote-12">12</a></sup> The total cost of data gen and DPO training was <span class="cnote">[$190 &ndash;Claude]</span> using Tinker.<span class="cnote">[That is just below the human baseline of 0.108. &ndash;Claude]</span></p>
+        <p>Finally, you can fine-tune Inkling to fool the classifier: I use this resampling procedure with Inkling 2 Mini to generate <span class="cnote">[0.67M &ndash;Claude]</span> tokens of DPO pairs .<sup><a href="#sidenote-11">11</a></sup> I then fine-tune Inkling 2 Mini on the DPO pairs, achieving a <span class="cnote">[0.12 &ndash;Claude]</span> average score on held-out AlpacaEval prompts.<sup><a href="#sidenote-12">12</a></sup> The total cost of data gen and DPO training was <span class="cnote">[$361 &ndash;Claude]</span> using Tinker.<span class="cnote">[That is just above the human baseline of 0.108. On a larger test (8 samples for each of the 128 held-out prompts) the model scores 0.137 \(\pm\) 0.015, about two standard errors above the human baseline. &ndash;Claude]</span></p>
       </div>
 
       <p>We use the initial response as the rejected response, and the response after 200 rounds of revision as the accepted response.</p>
 
-      <p>We use DPO on Tinker (84K tokens is $0.17 for 1 epoch. We&rsquo;ll do 3 epochs, taking ~30min). We eval with 32 prompts from AlpacaEval using RoBERTa for val accuracy. We generate 1M token DPO (est. $5.71). <span class="cnote">[Actual: 1,535 pairs from 1,536 Alpaca prompts, pairing the best answer within 2,000 rounds with the first answer (0.67M tokens, 2.0M training tokens over 3 epochs), $3.31 of training plus at most $0.66 of validation on 128 held-out AlpacaEval prompts. Data generation cost $186.11 (2,000 rounds for every prompt), so the total is about $190. The same recipe on 200-round pairs costs $23.18 but ends at 0.22. &ndash;Claude]</span></p>
+      <p>We use DPO on Tinker (84K tokens is $0.17 for 1 epoch. We&rsquo;ll do 3 epochs, taking ~30min). We eval with 32 prompts from AlpacaEval using RoBERTa for val accuracy. We generate 1M token DPO (est. $5.71). <span class="cnote">[Actual: 1,536 pairs from 1,536 Alpaca prompts, pairing the best answer within 4,000 rounds with the first answer (0.67M tokens, 2.0M training tokens over 3 epochs), $3.34 of training plus at most $0.66 of validation on 128 held-out AlpacaEval prompts. Data generation cost about $357 (4,000 rounds for every prompt: $186.11 for the first 2,000 and about $171 for the next 2,000), so the total is about $361. The same recipe on 2,000-round pairs costs $190 and on 200-round pairs $23.18 (ending at 0.22). &ndash;Claude]</span></p>
 
       <figure id="fig-dpo-figure" class="figure is-wide">
         <div id="fig-dpo"></div>
         <p class="figure-label">Figure 4. Synthetic DPO training teaches Inkling 2 Mini to evade the OpenPangram classifier.</p>
-        <figcaption>After <span class="cnote">[2.0M &ndash;Claude]</span> tokens of DPO training, Inkling 2 Mini generates samples that achieve <span class="cnote">[0.105 &ndash;Claude]</span> score on OpenPangram<span class="cnote">[, just below the human baseline of 0.108 &ndash;Claude]</span>.</figcaption>
+        <figcaption>After <span class="cnote">[2.0M &ndash;Claude]</span> tokens of DPO training, Inkling 2 Mini generates samples that achieve <span class="cnote">[0.12 &ndash;Claude]</span> score on OpenPangram<span class="cnote">[, just above the human baseline of 0.108 &ndash;Claude]</span>.</figcaption>
       </figure>
 
-      <p><span class="david">[TODO: update with new DPO results, ideally these will be below the human baseline.]</span> <span class="cnote">[Figure 4 and these numbers are now the DPO run on 2,000-round pairs, which ends at 0.105, below the human baseline (0.108); 92% of its held-out answers are scored human. Caveat: 100 of the 128 held-out answers hit the 250-token cap, and some answers end with planning notes (&ldquo;Need maybe describe in final only within 250 words.&rdquo;), which were also more common in the chosen answers (8.9%) than in the rejected ones (3.4%). Figure 4 also shows DPO on the filtered 2,000-round pairs (892 pairs whose chosen answer is below the human baseline). It ends at 0.192, above the human baseline and worse than using all pairs. It is better at the same number of training tokens (0.19 vs.&nbsp;0.24 at 1.1M tokens), but it runs out of data after 1.1M tokens ($2.22 of training and validation on top of the same $186.11 of data). &ndash;Claude]</span></p>
+      <p><span class="david">[TODO: update with new DPO results, ideally these will be below the human baseline.]</span> <span class="cnote">[Figure 4 and these numbers are now the DPO run on 4,000-round pairs. Doubling the rounds lowered the chosen answers&rsquo; average score from 0.142 to 0.114, but it did not lower the DPO model&rsquo;s score: on the larger test (8 samples per held-out prompt) the 4,000-round model scores 0.137 \(\pm\) 0.015 and the 2,000-round model 0.136 \(\pm\) 0.014. The 2,000-round model&rsquo;s earlier 0.105 was a lucky single test; its last few validation scores were 0.12&ndash;0.17. So no DPO model here reliably gets below the human baseline, and the title&rsquo;s $361 buys a model that gets close (0.12&ndash;0.14 vs.&nbsp;0.108). The test-time search does cross it, at $0.28 per generation ($35.79 for 128 prompts), which may be a better number for the title. Caveats: 97 of the 128 held-out answers hit the 250-token cap, and many answers end with planning notes or rambling. Figure 4 also shows DPO on the filtered 2,000-round pairs (892 pairs whose chosen answer is below the human baseline), which ends at 0.192: better at the same number of training tokens, but it runs out of data after 1.1M tokens. &ndash;Claude]</span></p>
 
       <h3 id="dpo-examples">Example outputs</h3>
 
-      <p>Here are samples from our running examples taken from the DPO model at the end of training: <span class="cnote">[These samples are from the DPO model trained on 2,000-round pairs (the first sample per prompt, not picked). Two of the three end with leftover planning notes. &ndash;Claude]</span></p>
+      <p>Here are samples from our running examples taken from the DPO model at the end of training: <span class="cnote">[These samples are from the DPO model trained on 4,000-round pairs (the first sample per prompt, not picked). All three score low, but each trails off at the end: planning notes (&ldquo;Need final answer within 250 words...&rdquo;), rambling, or an unrequested list. &ndash;Claude]</span></p>
 
       <div id="dpo-samples"></div>
 
