@@ -377,7 +377,7 @@
     const cross = Q.best.findIndex((v) => v < HU.openpangram.mean);
     if (cross > 0) {
       g.append("circle").attr("cx", x(cross)).attr("cy", y(Q.best[cross])).attr("r", 3.2).attr("fill", COLOR.best);
-      handNote(g, `below human text after\n${comma(cross)} rewrites (${usd(Q.spend[cross])})`,
+      handNote(g, `below human text after\n${comma(cross)} rewrites (${usd(Q.spend[cross] / Q.prompts)} per generation)`,
         [x(cross) - (narrow ? 40 : 30), y(0.36)], [x(cross), y(Q.best[cross]) - 7], "middle", -0.15);
     }
 
